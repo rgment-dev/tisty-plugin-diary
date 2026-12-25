@@ -2,6 +2,8 @@ import { call } from "../../sdk/bridge.ts";
 import { asDraft, type Draft, isSame, joinedTo, woven } from "../core/draft.ts";
 
 const PAUSE_MS = 700;
+// Typing with no pause is kept all the same, as Tisty keeps a document.
+const MOST_MS = 2_000;
 // Tisty takes a page that does not answer for a hung one, so leaving never waits longer.
 const LEAVING_MS = 1_000;
 const READING_MS = 400;
@@ -47,6 +49,7 @@ export function drafts(screen: Screen): Drafts {
   let known: Draft | undefined;
   let last: Promise<void> = Promise.resolve();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let capped: ReturnType<typeof setTimeout> | undefined;
   let leaving = urging();
   // Where this page keeps its words while it could not read the draft, which another may have left.
   const own = `${KEY}-${crypto.getRandomValues(new Uint32Array(2)).join("-")}`;
@@ -146,6 +149,8 @@ export function drafts(screen: Screen): Drafts {
   };
   const now = () => {
     clearTimeout(timer);
+    clearTimeout(capped);
+    capped = undefined;
     return inTurn(write);
   };
   return {
@@ -153,6 +158,7 @@ export function drafts(screen: Screen): Drafts {
     soon() {
       clearTimeout(timer);
       timer = setTimeout(() => void now(), PAUSE_MS);
+      capped ??= setTimeout(() => void now(), MOST_MS);
     },
     now,
     async leave() {

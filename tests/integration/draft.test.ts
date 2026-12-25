@@ -5,6 +5,7 @@ import { refuses } from "../../sdk/simulated.mjs";
 import { wordsIn } from "../../src/words/index.ts";
 import { asked, eventually, pageOf, sheet, written } from "../diary.ts";
 
+const nap = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const words = wordsIn("en");
 
 /** The place the diary has of its own, which outlives its pages. */
@@ -461,4 +462,68 @@ test("a draft found while an entry goes never takes the place of the entry", asy
   await page.trouble.filter({ hasText: words.lost }).waitFor();
   await shows(page, "Old\nRain");
   await eventually(() => page.draft() === "Old\nRain", "both are kept");
+});
+
+async function stopped(frame: Frame) {
+  const { clock } = frame.page();
+  await clock.install();
+  await clock.pauseAt(Date.now() + 1_000);
+  return clock;
+}
+
+test("typing with no pause is kept within two seconds, and the cursor stays where it was", async (t) => {
+  const { mine, frame, text, draft } = await diary(t);
+  await text.fill("Rain all day");
+  await text.press("Home");
+  for (let one = 0; one < 4; one += 1) await text.press("ArrowRight");
+  await eventually(() => draft() === "Rain all day", "the first words are kept");
+  const clock = await stopped(frame);
+  const before = asked(mine, "store.set").length;
+
+  for (const letter of "ycol") {
+    await text.press(letter);
+    await clock.runFor(500);
+  }
+  await eventually(() => draft() === "Rainycol all day", "it is kept without a pause");
+  assert.equal(asked(mine, "store.set").length, before + 1);
+  assert.equal(await text.inputValue(), "Rainycol all day");
+  assert.equal(await text.evaluate((box: HTMLTextAreaElement) => box.selectionStart), 8);
+});
+
+test("a letter still being composed is not cut by the keeping", async (t) => {
+  const { frame, text, draft } = await diary(t);
+  await text.focus();
+  const clock = await stopped(frame);
+  const page = frame.page();
+  const input = await page.context().newCDPSession(page);
+
+  await text.press("a");
+  await input.send("Input.imeSetComposition", { text: "´", selectionStart: 1, selectionEnd: 1 });
+  await clock.runFor(2_000);
+  await eventually(() => draft() === "a´", "it is kept while composing");
+  await input.send("Input.insertText", { text: "é" });
+  assert.equal(await text.inputValue(), "aé");
+});
+
+test("what is typed while a draft is on its way waits its turn", async (t) => {
+  const mine = place();
+  const waiting: (() => void)[] = [];
+  const first = await diary(t, mine, {
+    "store.set": (asks: { key: string; value: unknown }) =>
+      new Promise((done) => waiting.push(() => done(mine.answers["store.set"](asks)))),
+  });
+  await first.text.focus();
+  const clock = await stopped(first.frame);
+
+  await first.text.press("a");
+  await clock.runFor(2_000);
+  await eventually(() => waiting.length === 1, "the first is on its way");
+  await first.text.press("b");
+  await clock.runFor(2_000);
+  await nap(200);
+  assert.equal(waiting.length, 1);
+  waiting.shift()?.();
+  await eventually(() => waiting.length === 1, "the second goes after it");
+  waiting.shift()?.();
+  await eventually(() => mine.draft() === "ab", "both are kept");
 });

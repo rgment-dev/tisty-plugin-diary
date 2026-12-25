@@ -7,3 +7,4 @@ each thing they would notice.
 
 - The first version published from a repository of its own. It does the same as the one
   that came with Tisty.
+- What you type is kept within two seconds, though you never pause.
