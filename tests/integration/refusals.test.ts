@@ -70,25 +70,6 @@ test("an entry is kept and nothing breaks when Tisty will not open today's page"
   assert.deepEqual(errors, []);
 });
 
-test("an entry is kept and nothing breaks when Tisty will not make the page taller", async (t) => {
-  const { mine, frame, text, send, trouble } = await sheet(t, {
-    without: ["ui.sheets-others"],
-  });
-  const errors = errorsOf(frame);
-  await text.fill("It rained\nall day\nlong");
-  await send.click();
-  await frame.locator("textarea:placeholder-shown").waitFor();
-  await eventually(
-    () => asked(mine, "sheet.resize")[0]?.refused === "denied",
-    "its height is asked for",
-  );
-  await frame.waitForTimeout(100);
-
-  assert.deepEqual(outcomes(mine), [null]);
-  assert.equal(await trouble.isHidden(), true);
-  assert.deepEqual(errors, []);
-});
-
 test("an entry Tisty was busy for is kept once when the person sends it again", async (t) => {
   const { mine, frame, text, send, trouble } = await sheet(t, {
     answers: { "docs.addEntry": busyTimes(1) },

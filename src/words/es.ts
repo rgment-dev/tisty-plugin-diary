@@ -8,6 +8,16 @@ export const es: Words = {
   note: (most) => `Una nota corta, de ${most} caracteres como mucho`,
   stick: "Pegar nota",
   keep: "Guardar",
+  cancel: "Cancelar",
+  dayWords: "Las palabras de este día",
+  empty: "Lo que escribas hoy aparece aquí",
+  unstick: "Quitar esta nota",
+  strike: "Borrar esta entrada",
+  closed: (many) => (many === 1 ? "1 tarea cerrada" : `${many} tareas cerradas`),
+  dayChanged:
+    "Este día cambió mientras tanto, aquí o en otro equipo. Copia lo que escribiste, cancela y ábrelo de nuevo para verlo como quedó.",
+  unread: "No se pudo leer esta página",
+  notDone: "No se pudo hacer",
   lost,
   draftLost: "No se pudo guardar el borrador. Envíalo antes de salir",
   reasons: {
@@ -20,5 +30,11 @@ export const es: Words = {
     "too-big": draftTooLong,
     full: draftTooLong,
     denied: "",
+  },
+  dayReasons: {
+    unfit:
+      "Lo que escribiste deja algo abierto, como un bloque de código, y se llevaría lo que sigue. Ciérralo e inténtalo de nuevo",
+    invalid: lost,
+    failed: lost,
   },
 };

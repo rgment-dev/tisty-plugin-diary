@@ -28,9 +28,9 @@ function parts() {
   const text = made("textarea", { rows: 1 });
   const stick = made("button", { type: "button", className: "stick" }, noteIcon());
   const send = made("button", { type: "button", className: "send" }, sendIcon());
-  const trouble = made("p", { role: "alert", hidden: true });
+  const trouble = made("p", { role: "alert", className: "trouble", hidden: true });
   // Not a form: Tisty shows a plugin in a frame that may send none, so its button would do nothing.
-  const box = made("div", {}, made("div", { className: "row" }, text, stick, send), trouble);
+  const box = made("div", { className: "composer" }, made("div", { className: "row" }, text, stick, send), trouble);
   return { box, text, stick, send, trouble };
 }
 

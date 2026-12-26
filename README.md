@@ -1,16 +1,19 @@
 # Diary
 
-A place in [Tisty](https://www.tisty.app/) to write what happened today.
+Your diary in [Tisty](https://www.tisty.app/), day by day, with a place to write what
+happened today.
 
 - Write above your days, or stick a short note on the day.
+- Click a day to correct it, or remove a note or an entry with its ×.
 - Write from anywhere with the **Diary** mode of the quick capture.
 
 It is one of Tisty's official plugins, and comes with it, turned on.
 
 ## Your diary
 
-- Tisty keeps your days as Markdown. The plugin adds what you write and never reads
-  the days you already wrote.
+- Tisty keeps your days as Markdown. The plugin reads everything you wrote in your
+  diary, to show your days and let you correct them.
+- Tisty asks you before anything is removed.
 - What you have not sent yet stays as a draft on this computer. It is not synced, and
   it is deleted if you remove the plugin.
 - If you turn the plugin off, your days stay where they are.
@@ -37,8 +40,9 @@ accept it. To see it in the app,
 | Where | What it has |
 | :-- | :-- |
 | `manifest.json` | What the plugin adds and each permission, with its reason |
-| `src/sheet.ts` | The place to write, above the days |
-| `src/index.ts`, `src/handlers/` | What arrives from the quick capture |
+| `src/sheet.ts` | The page: the place to write, and the days under it |
+| `src/index.ts`, `src/handlers/keep-capture.ts` | What arrives from the quick capture |
+| `src/handlers/days.ts` | The days, and the one being corrected |
 | `src/api/unsaved.ts` | The draft |
 | `src/ui/` | What is drawn. It never calls Tisty. |
 | `src/api/` | The calls to Tisty |
