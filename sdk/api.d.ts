@@ -113,6 +113,25 @@ export interface AgentDoc {
   readonly wrote: AgentWrote | null;
 }
 
+/**
+ * A rule, a skill, a hook or a memory an assistant proposed, with no document until the person
+ * approves it.
+ */
+export interface AgentDraft {
+  /** When it was proposed. */
+  readonly at: string;
+  /** Its id. */
+  readonly id: string;
+  /** What it would be. */
+  readonly kind: AgentKind;
+  /** The name the assistant gave it. */
+  readonly name: string;
+  /** What it says now: agents.resolveDraft asks for it. */
+  readonly print: string;
+  /** Who proposed it, or null when nobody can tell. */
+  readonly via: string | null;
+}
+
 /** A property a file of an assistant opens with. */
 export interface AgentField {
   /** Its name. */
@@ -993,6 +1012,18 @@ export type HookWarning =
   | "beside";
 
 /** One page of a list that can be read to its end. */
+export interface ListOfAgentDraft {
+  /** What this page holds. */
+  readonly items: readonly AgentDraft[];
+  /**
+   * What to send back as after for the page that follows, or null when this is the last. A call
+   * that takes no after gives its whole list, and this is null. If one ever comes in pages, it will
+   * be only for a plugin that asks for them.
+   */
+  readonly next: string | null;
+}
+
+/** One page of a list that can be read to its end. */
 export interface ListOfAgentRow {
   /** What this page holds. */
   readonly items: readonly AgentRow[];
@@ -1523,6 +1554,8 @@ export interface AgentsListArgs {
   readonly only?: readonly string[];
 }
 
+export type AgentsListDraftsArgs = Record<string, never>;
+
 export interface AgentsListHooksArgs {
   /** Which hooks to list. */
   readonly kind: HookKind;
@@ -1549,6 +1582,13 @@ export interface AgentsPlanSkillArgs {
   readonly to: AgentWhom;
   /** Whom it is for now. Left out, it is a new one. */
   readonly from?: AgentWhom;
+}
+
+export interface AgentsResolveDraftArgs {
+  /** The id of the draft, as agents.listDrafts gives it. */
+  readonly id: string;
+  /** The print agents.listDrafts gave with it. */
+  readonly print: string;
 }
 
 export interface AgentsRunHookArgs {
@@ -1754,6 +1794,32 @@ export interface DocsCreateArgs {
   readonly folder?: string;
 }
 
+export interface DocsDeleteEntryArgs {
+  /** The entry or the piece, as docs.listEntries names it. */
+  readonly entry: string;
+  /** The id of the document, as docs.list gives it. */
+  readonly id: string;
+  /**
+   * The print docs.listEntries or the last write gave: the entry goes only while it still names
+   * what the document says.
+   */
+  readonly print: string;
+}
+
+export interface DocsDrawArgs {
+  /** The id of the document, as docs.list gives it. */
+  readonly id: string;
+  /**
+   * The print docs.listEntries gave: the entries are drawn only while it still names what the
+   * document says.
+   */
+  readonly print: string;
+  /** What next said, with the same entries, for what did not fit. */
+  readonly after?: string;
+  /** Which entries or pieces, as docs.listEntries names them, or nothing for every entry. */
+  readonly entries?: readonly string[];
+}
+
 export interface DocsGetArgs {
   /** The id of the document, as docs.list gives it. */
   readonly id: string;
@@ -1771,6 +1837,13 @@ export interface DocsListArgs {
 export interface DocsListBlocksArgs {
   /** One of the plugin's own languages. Left out, all those its manifest declares. */
   readonly language?: string;
+}
+
+export interface DocsListEntriesArgs {
+  /** The id of the document, as docs.list gives it. */
+  readonly id: string;
+  /** What next said, for the entries that follow. */
+  readonly after?: string;
 }
 
 export type DocsListFoldersArgs = Record<string, never>;
@@ -1797,6 +1870,18 @@ export interface DocsMoveEntryArgs {
    * in. For the diary, the day it goes to, as 2026-12-21, or nothing for today.
    */
   readonly to?: string;
+}
+
+export interface DocsOpenLinkArgs {
+  /** The id of the document, as docs.list gives it. */
+  readonly id: string;
+  /** The number docs.draw gave the link, valid while print is. */
+  readonly link: number;
+  /**
+   * The print docs.draw or docs.get gave: the link opens only while it still names what the
+   * document says.
+   */
+  readonly print: string;
 }
 
 export interface DocsSearchArgs {
@@ -1826,6 +1911,20 @@ export interface DocsUpdateArgs {
    */
   readonly print: string;
   /** What the whole document is to say, in Markdown. */
+  readonly text: string;
+}
+
+export interface DocsUpdateEntryArgs {
+  /** The entry or the piece, as docs.listEntries names it. */
+  readonly entry: string;
+  /** The id of the document, as docs.list gives it. */
+  readonly id: string;
+  /**
+   * The print docs.listEntries or the last write gave: the entry changes only while it still names
+   * what the document says.
+   */
+  readonly print: string;
+  /** What it is to say, in Markdown, without its heading. Of a note, without its first line. */
   readonly text: string;
 }
 
@@ -2204,8 +2303,9 @@ export interface UiOpenArgs {
   /** What to open. */
   readonly kind: OpenKind;
   /**
-   * The id of the task, of the document or of the file, as Tisty gives it, or the name of the tag
-   * without its #. Every kind needs it but settings, which takes none.
+   * The id of the task, of the document, also for its earlier versions, or of the file, as Tisty
+   * gives it, or the name of the tag without its #. Every kind needs it but settings, which takes
+   * none.
    */
   readonly id?: string;
   /** Whether to open the folder that holds the file instead of the file. Only for a file. */
@@ -2300,6 +2400,56 @@ export interface DocCard {
   readonly title: string | null;
 }
 
+/** Entries of a document, drawn as Tisty draws its Markdown. */
+export interface DocDrawn {
+  /** What this answer holds, in the order it was asked for. */
+  readonly items: readonly DrawnEntry[];
+  /**
+   * What to send back as after, with the same entries, for what did not fit, or null when nothing
+   * is left.
+   */
+  readonly next: string | null;
+}
+
+/** The entries of a document, in the order it has them. */
+export interface DocEntries {
+  /** What this page holds. */
+  readonly items: readonly DocEntry[];
+  /** What to send back as after for the entries that follow, or null when these are the last. */
+  readonly next: string | null;
+  /**
+   * What the whole document says now, in one mark, the same docs.get gives. When it changes from
+   * one page to the next, the document changed: start again.
+   */
+  readonly print: string;
+}
+
+/**
+ * One entry of a document: a day in a type written by days, a note in the sheet of ideas or in a
+ * document seen as notes, and in any other what goes from a heading to the next one, whatever their
+ * levels.
+ */
+export interface DocEntry {
+  /**
+   * The day it is, as 2026-12-21, in a type written by days, or null. Two entries may be the same
+   * day.
+   */
+  readonly day: string | null;
+  /** What names it while print stays the same. */
+  readonly entry: string;
+  /**
+   * Its heading, or null for what the document says before the first one. The title of the document
+   * is no heading.
+   */
+  readonly heading: string | null;
+  /**
+   * How deep its heading is, from 1 to 6, or null: it has none, or it is the first line of a note.
+   */
+  readonly level: number | null;
+  /** What it holds, in order. An entry with nothing under its heading has none. */
+  readonly pieces: readonly DocPiece[];
+}
+
 /** A document that holds the words. */
 export interface DocFound {
   /** Whether it is archived, by itself or by what holds it. */
@@ -2337,6 +2487,26 @@ export interface DocFound {
   readonly tags: readonly string[];
   /** Its title, or null when it has none. */
   readonly title: string | null;
+}
+
+/** One piece of an entry. */
+export interface DocPiece {
+  /**
+   * When it was written, as 2026-12-21 18:08 on the clock of whoever wrote it, in a signed piece or
+   * a note that says so, or null.
+   */
+  readonly at: string | null;
+  /** What names it while print stays the same. */
+  readonly entry: string;
+  /** What it is. */
+  readonly kind: PieceKind;
+  /**
+   * What it says, in Markdown. A signed piece starts with the line that signs it; a note comes
+   * without the marks that make it one.
+   */
+  readonly text: Body;
+  /** Who signed it, in a signed piece, or null. */
+  readonly via: string | null;
 }
 
 /** A document with its words. */
@@ -2392,6 +2562,17 @@ export interface DocWritten {
   readonly print: string;
 }
 
+/** One entry, or one piece of it, drawn. */
+export interface DrawnEntry {
+  /** The entry or the piece, as it was asked for. */
+  readonly entry: string;
+  /**
+   * Each of its pieces in a section that names it in data-entry, without the heading. Still, with
+   * its pictures inside: no scripts, no addresses, and a number in data-link on each link.
+   */
+  readonly html: string;
+}
+
 /** How the days of an open task stand today. */
 export type Due =
   /** They are still to come. */
@@ -2406,6 +2587,16 @@ export type Due =
   | "due-soon"
   /** Its deadline passed. */
   | "overdue";
+
+/** How it ended when the person was asked to take an entry out. */
+export interface EntryDeleted {
+  /** Whether the entry went. */
+  readonly answer: Answer;
+  /**
+   * The print that names the document now, for the next call. The one asked with when nothing went.
+   */
+  readonly print: string;
+}
 
 /** What an entry becomes when it is moved. */
 export type EntryGoes =
@@ -2841,6 +3032,18 @@ export type Owner =
   /** An assistant's. */
   | "agent";
 
+/** What a piece of an entry is. */
+export type PieceKind =
+  /** Words of the document. */
+  | "words"
+  /**
+   * Words an assistant or a plugin signed, in a type written by days. They go on to the next one
+   * signed, the next note or the end of the day.
+   */
+  | "signed"
+  /** A short note. */
+  | "note";
+
 /** A small picture of a file. */
 export interface Preview {
   /** The picture as a data: address, made anew and no wider than 640 pixels. */
@@ -3257,6 +3460,13 @@ export interface TistyMethods {
    */
   "agents.list": { args: AgentsListArgs; value: ListOfAgentRow };
   /**
+   * Lists what the assistants of this computer proposed to make and waits for the person. A draft
+   * is no document yet, so agents.list does not tell it. Its words are shown only by Tisty, when
+   * the person opens it with agents.resolveDraft. Permission `agents.read` (medium) and `docs.read`
+   * (minimal). Since 1.1.
+   */
+  "agents.listDrafts": { args: AgentsListDraftsArgs; value: ListOfAgentDraft };
+  /**
    * Lists the hooks of Tisty, or the ones found in the files of the assistants. One of Tisty whose
    * document docs.read does not reach is left out. Permission `agents.hooks` (critical) and
    * `docs.read` (minimal). Since 1.0.
@@ -3300,6 +3510,14 @@ export interface TistyMethods {
    * Permission `agents.read` (medium) and `docs.read` (minimal). Since 1.0.
    */
   "agents.planSkill": { args: AgentsPlanSkillArgs; value: ListOfSkillFolder };
+  /**
+   * Opens a draft of an assistant for the person to approve or discard it. Tisty shows all it would
+   * make and whom it would be for, and they choose. Approving makes its documents, and none runs or
+   * is registered with it. Once for a click or a key in the view that asks, within a second, or
+   * while one of its commands runs; a yes makes room for one more. Permission `agents.write`
+   * (critical) and `docs.read` (minimal). Since 1.1.
+   */
+  "agents.resolveDraft": { args: AgentsResolveDraftArgs; value: AgentMade };
   /**
    * Asks the person to run a hook once for real, with a sample of what an assistant would send. It
    * registers nothing. They read the script to its end every time, a notice with a button stops it
@@ -3392,11 +3610,41 @@ export interface TistyMethods {
    */
   "docs.get": { args: DocsGetArgs; value: DocRead };
   /**
+   * Lists the entries of one document the plugin reaches. A day in the diary, a note in the sheet
+   * of ideas or in a document seen as notes, and in any other what goes from a heading to the next
+   * one. The title and the fields at the top are left out. Up to 200 at a time, in the order of the
+   * document, and an answer always holds one at least. A locked or archived document is read only
+   * with docs.locked. Permission `docs.read` (minimal) or `docs.private` (risky). Part of it needs
+   * `docs.locked` (medium) too. Since 1.1.
+   */
+  "docs.listEntries": { args: DocsListEntriesArgs; value: DocEntries };
+  /**
+   * Draws entries of one document the plugin reaches. HTML ready to put on the page, to be seen
+   * with words.css of the sdk: its pictures inside, reduced to 1280 pixels, its formulas as MathML
+   * and its diagrams drawn, in the light or dark Tisty wears now. Up to 20 entries and 8 million
+   * characters at a time, and next brings what did not fit or was not ready in time; a picture too
+   * big or too slow for an answer of its own is a link. A task or a document it cites shows the
+   * words written in the document. A widget is its code, and a sound, a video or a picture from the
+   * internet is a link. The headings are left out: docs.listEntries says them. Takes no words of
+   * the plugin, only entries. Permission `docs.read` (minimal) or `docs.private` (risky). Part of
+   * it needs `docs.locked` (medium) too. Since 1.1.
+   */
+  "docs.draw": { args: DocsDrawArgs; value: DocDrawn };
+  /**
    * Lists the folders the plugin reaches. In the person's order. With docs.private alone, the ones
    * that hold a document of its type. Permission `docs.read` (minimal) or `docs.private` (risky).
    * Since 1.0.
    */
   "docs.listFolders": { args: DocsListFoldersArgs; value: ListOfFolderCard };
+  /**
+   * Opens one link of a document the plugin reads, by its number. Once for a click or a key in the
+   * frame that asks, within a second, or once for a command the person ran while it runs. Tisty
+   * reads where the link leads from the document, so the plugin never chooses the address. It opens
+   * as it does from the page: a document or a task in Tisty, a file in its program, and an address
+   * in the browser. Permission `docs.read` (minimal) or `docs.private` (risky), and also `ui.open`
+   * (minimal). Part of it needs `docs.locked` (medium) too. Since 1.1.
+   */
+  "docs.openLink": { args: DocsOpenLinkArgs; value: null };
   /**
    * Puts a text in place of all a document says. Only while print names what it says now. Tisty
    * keeps what it said before in its history, and tells the person unless the entry is their own.
@@ -3410,10 +3658,11 @@ export interface TistyMethods {
   "docs.append": { args: DocsAppendArgs; value: DocWritten };
   /**
    * Adds an entry to a type, the way that type is written. Under today for a type written by days,
-   * or one more for a type written by entries. Through a plugin that comes with Tisty an entry is
-   * the person's own word; through any other it is the plugin's, and in the diary its words go
-   * under the minute and the plugin's name. An idea or a note holds up to 140 characters.
-   * Permission `docs.write` (medium). Since 1.0.
+   * or one more for a type written by entries. It is the person's own word when they pressed or
+   * typed in the sheet of the plugin they chose for that type right before, once for each write, or
+   * when its words are the ones they wrote in the quick capture; otherwise it is the plugin's, and
+   * in the diary its words go under the minute and the plugin's name. An idea or a note holds up to
+   * 140 characters. Permission `docs.write` (medium). Since 1.0.
    */
   "docs.addEntry": { args: DocsAddEntryArgs; value: DocWritten };
   /**
@@ -3431,12 +3680,29 @@ export interface TistyMethods {
    * Moves an entry from a document written by entries, such as the ideas, or shown as notes, to a
    * task, another document or the diary. It is written there first and taken off here next, so it
    * may be in both places, never in none: removed says which. A task also needs tasks.write, and is
-   * the person's. Through a plugin that comes with Tisty it stays the person's own word; through
-   * any other it is told as the plugin's. In a task, its words are read as Tisty reads the ones a
-   * person captures: a date, a tag or the name of a list there is becomes the task's. Permission
-   * `docs.write` (medium). Part of it needs `tasks.write` (medium) too. Since 1.0.
+   * the person's. It is the person's own word on the terms docs.addEntry says. In a task, its words
+   * are read as Tisty reads the ones a person captures: a date, a tag or the name of a list there
+   * is becomes the task's. Permission `docs.write` (medium). Part of it needs `tasks.write`
+   * (medium) too. Since 1.0.
    */
   "docs.moveEntry": { args: DocsMoveEntryArgs; value: EntryMoved };
+  /**
+   * Puts other words in one entry of a document, or in one piece of it. In any document
+   * docs.listEntries reads, the diary too. A whole entry keeps its heading and its notes, which go
+   * after the words; the words of others in it go with the ones it had. A note keeps its day, its
+   * colour and its side. Once for each click or key in the sheet of the plugin, within a second.
+   * Tisty keeps what the document said before in its history. It is the person's own word on the
+   * terms docs.addEntry says. Permission `docs.write` (medium). Since 1.1.
+   */
+  "docs.updateEntry": { args: DocsUpdateEntryArgs; value: DocWritten };
+  /**
+   * Asks the person to take one entry out of a document, or one piece of it. Tisty shows the person
+   * the lines that would go, and only their yes takes them out. A whole entry goes with its
+   * heading, and a day with the last of its pieces. Once for a click or a key in the sheet of the
+   * plugin, within a second. Tisty keeps what the document said before in its history. Permission
+   * `docs.write` (medium). Since 1.1.
+   */
+  "docs.deleteEntry": { args: DocsDeleteEntryArgs; value: EntryDeleted };
   /**
    * Searches the documents the plugin reads, best match first. It looks in titles and words with
    * Tisty's own search, and never says that something out of reach matched. A locked or archived
@@ -3710,10 +3976,11 @@ export interface TistyMethods {
    */
   "ui.leave": { args: UiLeaveArgs; value: null };
   /**
-   * Opens a task, a document, a tag, a file or the plugin's own settings in Tisty. It answers the
-   * same whether or not there is such a thing, so a plugin learns nothing it could not read. A file
-   * and the plugin's own settings open only right after the person presses something in the page.
-   * Permission `ui.open` (minimal). Since 1.0.
+   * Opens a task, a document, its earlier versions, a tag, a file or the plugin's own settings in
+   * Tisty. It answers the same whether or not there is such a thing, so a plugin learns nothing it
+   * could not read. A file, the earlier versions of a document and the plugin's own settings open
+   * only right after the person presses something in the page. Permission `ui.open` (minimal).
+   * Since 1.0.
    */
   "ui.open": { args: UiOpenArgs; value: null };
   /**
@@ -4024,10 +4291,15 @@ export interface PluginCreate {
 export interface PluginTree {
   readonly id: string;
   readonly root: "agents";
-  readonly sections?: readonly PluginChoice[];
+  readonly sections?: readonly PluginTreeSection[];
   readonly states?: readonly PluginTreeState[];
   readonly notes?: readonly PluginChoice[];
   readonly actions?: readonly PluginTreeAction[];
+}
+
+export interface PluginTreeSection extends PluginChoice {
+  // One of the icons a view takes, before its title; without it, the title alone.
+  readonly icon?: string;
 }
 
 // The dot of a document: green, hollow amber, amber, red or hollow gray.
@@ -4202,6 +4474,8 @@ export interface PluginManifest {
   readonly keywords?: readonly string[];
   // What it does, at length: up to 1000 characters of plain text, where "\n" breaks a line.
   readonly about?: string;
+  // One of the icons a view takes, beside its name in Settings; without it, that of its first view or option.
+  readonly icon?: string;
   readonly author: { readonly name: string; readonly url: string };
   readonly repository: string;
   readonly license: PluginLicense;
@@ -4847,6 +5121,12 @@ export type OpenKind =
   /** A file, in the program that opens it on this computer. */
   | "file"
   /**
+   * The earlier versions of a document the plugin reads, beside the document. They open once for a
+   * click or a key in the frame that asks, within a second, or once for a command the person ran
+   * while it runs.
+   */
+  | "history"
+  /**
    * The plugin's own window where the person sets it up, and never another plugin's. It opens once
    * for a click or a key in the frame that asks, within a second, or once for a command they ran
    * while it runs; otherwise nothing opens.
@@ -5148,6 +5428,7 @@ export type TreeRow =
       /** The + beside it. */
       readonly add?: TreeAdd;
       readonly name?: never;
+      readonly icon?: never;
       readonly note?: never;
       readonly state?: never;
       readonly row?: never;
@@ -5160,6 +5441,7 @@ export type TreeRow =
       readonly rows: readonly TreeRow[];
       readonly add?: never;
       readonly name?: never;
+      readonly icon?: never;
       readonly note?: never;
       readonly state?: never;
       readonly row?: never;
@@ -5175,6 +5457,7 @@ export type TreeRow =
       readonly rows: readonly TreeRow[];
       readonly add?: never;
       readonly id?: never;
+      readonly icon?: never;
       readonly note?: never;
       readonly state?: never;
       readonly row?: never;
@@ -5186,6 +5469,8 @@ export type TreeRow =
        */
       readonly id: string;
       readonly kind: "doc";
+      /** One of the icons the manifest may name, in place of the one Tisty gives it. */
+      readonly icon?: string;
       /** The few words at its right. */
       readonly note?: TreeNote;
       /**
@@ -5206,6 +5491,7 @@ export type TreeRow =
       readonly id?: never;
       readonly rows?: never;
       readonly name?: never;
+      readonly icon?: never;
       readonly note?: never;
       readonly state?: never;
     };

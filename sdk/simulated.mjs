@@ -68,6 +68,8 @@ export const ANSWERS = {
   "docs.create": WRITTEN,
   "docs.unflag": WRITTEN,
   "docs.moveEntry": { id: TASK.id, removed: true, title: null },
+  "docs.updateEntry": WRITTEN,
+  "docs.deleteEntry": { answer: "done", print: "0".repeat(64) },
   "permissions.ask": { lacks: null },
   "linked.list": { items: [], more: false },
   "linked.check": { items: [], next: null },
@@ -77,6 +79,7 @@ export const ANSWERS = {
   "processes.run": { answer: "declined", code: null, error: null, timedOut: false, tookMs: null },
   "agents.check": { doorOpen: true, folder: null, held: 0, consented: false, allOn: false, agents: [], home: null },
   "agents.list": { items: [], next: null },
+  "agents.listDrafts": { items: [], next: null },
   "agents.getWaiting": { files: null, memories: [] },
   "agents.getReaders": { readers: [], short: [] },
   "agents.planSkill": { items: [], next: null },
@@ -89,6 +92,7 @@ export const ANSWERS = {
   "agents.copyRule": { answer: "done", id: "simulated" },
   "agents.createSkill": { answer: "done", id: "simulated" },
   "agents.moveSkill": { answer: "done" },
+  "agents.resolveDraft": { answer: "done", id: "simulated" },
   "agents.listHooks": { items: [], next: null },
   "agents.createHook": { answer: "done", id: "simulated" },
   "agents.setHook": { answer: "done" },
@@ -104,6 +108,7 @@ export const ANSWERS = {
   "agents.openImport": { answer: "declined", brought: 0 },
   "agents.getMeters": { hooks: [], skills: [], countsSkills: false },
   "notices.show": { shown: true },
+  "docs.openLink": null,
   "ui.open": null,
   "ui.copy": null,
   "ui.save": { answer: "done" },
@@ -134,7 +139,7 @@ export function kept() {
     "store.list": () => ({ items: [...store.keys()].sort(), next: null }),
   };
 }
-export const BY_NAME = ["tasks.get", "docs.get", "links.getFile", "linked.get", "agents.getCopy", "agents.getHook"];
+export const BY_NAME = ["tasks.get", "docs.get", "docs.listEntries", "docs.draw", "links.getFile", "linked.get", "agents.getCopy", "agents.getHook"];
 
 const TOKENS = ["bg", "panel", "rail", "desk", "sheet", "ink", "soft", "faint", "accent", "line", "hair", "hover", "active", "accent-soft"];
 const HUES = ["red", "orange", "amber", "green", "teal", "blue", "indigo", "purple", "pink", "brown", "gray", "coral"];
@@ -142,10 +147,12 @@ const HUES = ["red", "orange", "amber", "green", "teal", "blue", "indigo", "purp
 const ASKING = ["main", "view", "card"];
 const BEHIND = ["main", "view"];
 export const PAGES = {
+  "docs.openLink": ["main", "view", "block", "sheet", "card"],
   "ui.open": ["main", "view", "block", "sheet", "card"],
   "ui.copy": ["view", "block", "block-window", "sheet", "card"],
   "ui.save": ["view", "block", "block-window"],
   "ui.leave": ["view"],
+  "docs.draw": ["main", "view", "block", "block-window", "sheet", "card"],
   "linked.ask": BEHIND,
   "linked.check": ["main", "view", "block", "block-window", "block-picture"],
   "linked.propose": ASKING,
@@ -157,6 +164,7 @@ export const PAGES = {
   "agents.copyRule": ASKING,
   "agents.createSkill": ASKING,
   "agents.moveSkill": ASKING,
+  "agents.resolveDraft": ASKING,
   "agents.createHook": ASKING,
   "agents.setHook": ASKING,
   "agents.setHookEntry": ASKING,
@@ -173,6 +181,7 @@ export const PAGES = {
   "block.update": ["block-window"],
   "block.hold": ["block-window"],
   "sheet.hold": ["sheet"],
+  "docs.deleteEntry": ["sheet"],
   "sheet.resize": ["sheet"],
   "card.resize": ["card"],
   "card.openMenu": ["card"],

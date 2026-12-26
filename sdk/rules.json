@@ -1,7 +1,8 @@
 {
-  "api": "1.0.0",
+  "api": "1.1.0",
   "since": {
-    "1.0": "1.61.0"
+    "1.0": "1.61.0",
+    "1.1": "1.61.0"
   },
   "permissions": [
     {
@@ -226,6 +227,9 @@
     "agents.list": [
       "agents.read"
     ],
+    "agents.listDrafts": [
+      "agents.read"
+    ],
     "agents.listHooks": [
       "agents.hooks"
     ],
@@ -240,6 +244,9 @@
     ],
     "agents.planSkill": [
       "agents.read"
+    ],
+    "agents.resolveDraft": [
+      "agents.write"
     ],
     "agents.runHook": [
       "agents.hooks"
@@ -292,6 +299,13 @@
     "docs.create": [
       "docs.write"
     ],
+    "docs.deleteEntry": [
+      "docs.write"
+    ],
+    "docs.draw": [
+      "docs.read",
+      "docs.private"
+    ],
     "docs.get": [
       "docs.read",
       "docs.private"
@@ -304,12 +318,20 @@
       "docs.read",
       "docs.private"
     ],
+    "docs.listEntries": [
+      "docs.read",
+      "docs.private"
+    ],
     "docs.listFolders": [
       "docs.read",
       "docs.private"
     ],
     "docs.moveEntry": [
       "docs.write"
+    ],
+    "docs.openLink": [
+      "docs.read",
+      "docs.private"
     ],
     "docs.search": [
       "docs.read",
@@ -319,6 +341,9 @@
       "docs.write"
     ],
     "docs.update": [
+      "docs.write"
+    ],
+    "docs.updateEntry": [
       "docs.write"
     ],
     "linked.ask": [
@@ -490,6 +515,9 @@
     "agents.list": [
       "docs.read"
     ],
+    "agents.listDrafts": [
+      "docs.read"
+    ],
     "agents.listHooks": [
       "docs.read"
     ],
@@ -500,6 +528,9 @@
       "docs.read"
     ],
     "agents.planSkill": [
+      "docs.read"
+    ],
+    "agents.resolveDraft": [
       "docs.read"
     ],
     "agents.runHook": [
@@ -519,6 +550,9 @@
     ],
     "docs.listBlocks": [
       "ui.blocks"
+    ],
+    "docs.openLink": [
+      "ui.open"
     ],
     "tasks.listNotes": [
       "tasks.read"
@@ -552,6 +586,9 @@
     "agents.setHook": [
       "platform.wsl"
     ],
+    "docs.draw": [
+      "docs.locked"
+    ],
     "docs.get": [
       "docs.locked"
     ],
@@ -561,8 +598,14 @@
     "docs.listBlocks": [
       "docs.locked"
     ],
+    "docs.listEntries": [
+      "docs.locked"
+    ],
     "docs.moveEntry": [
       "tasks.write"
+    ],
+    "docs.openLink": [
+      "docs.locked"
     ],
     "docs.search": [
       "docs.locked"
@@ -875,6 +918,15 @@
         "invalid"
       ]
     },
+    "agents.listDrafts": {
+      "limits": {
+        "runningAtOnce": 4,
+        "timeoutMs": 10000
+      },
+      "refusals": [
+        "denied"
+      ]
+    },
     "agents.listHooks": {
       "limits": {
         "runningAtOnce": 4,
@@ -935,6 +987,25 @@
       "refusals": [
         "denied",
         "invalid"
+      ]
+    },
+    "agents.resolveDraft": {
+      "limits": {},
+      "arguments": {
+        "id": {
+          "maxLength": 1024,
+          "minLength": 1
+        },
+        "print": {
+          "maxLength": 1024,
+          "minLength": 1
+        }
+      },
+      "refusals": [
+        "changed",
+        "denied",
+        "invalid",
+        "missing"
       ]
     },
     "agents.runHook": {
@@ -1278,6 +1349,58 @@
         "unfit"
       ]
     },
+    "docs.deleteEntry": {
+      "limits": {},
+      "arguments": {
+        "entry": {
+          "maxLength": 20,
+          "minLength": 1
+        },
+        "id": {
+          "maxLength": 200,
+          "minLength": 1
+        }
+      },
+      "refusals": [
+        "behind",
+        "busy",
+        "changed",
+        "denied",
+        "locked",
+        "missing",
+        "unfit"
+      ]
+    },
+    "docs.draw": {
+      "limits": {
+        "htmlCharacters": 8000000,
+        "itemsAtOnce": 20,
+        "picturePixels": 1280,
+        "runningAtOnce": 4,
+        "timeoutMs": 30000
+      },
+      "arguments": {
+        "entries": {
+          "maxItems": 200
+        },
+        "entries[]": {
+          "maxLength": 20,
+          "minLength": 1
+        },
+        "id": {
+          "maxLength": 200,
+          "minLength": 1
+        }
+      },
+      "refusals": [
+        "behind",
+        "changed",
+        "denied",
+        "invalid",
+        "missing",
+        "too-big"
+      ]
+    },
     "docs.get": {
       "limits": {
         "bodyCharacters": 200000,
@@ -1338,6 +1461,27 @@
         "missing"
       ]
     },
+    "docs.listEntries": {
+      "limits": {
+        "bodyCharacters": 200000,
+        "itemsAtOnce": 200,
+        "runningAtOnce": 4,
+        "timeoutMs": 10000
+      },
+      "arguments": {
+        "id": {
+          "maxLength": 200,
+          "minLength": 1
+        }
+      },
+      "refusals": [
+        "behind",
+        "denied",
+        "invalid",
+        "missing",
+        "too-big"
+      ]
+    },
     "docs.listFolders": {
       "limits": {
         "runningAtOnce": 4,
@@ -1372,6 +1516,27 @@
         "missing",
         "too-big",
         "unfit"
+      ]
+    },
+    "docs.openLink": {
+      "limits": {
+        "timeoutMs": 10000
+      },
+      "arguments": {
+        "id": {
+          "maxLength": 200,
+          "minLength": 1
+        },
+        "link": {
+          "minimum": 0
+        }
+      },
+      "refusals": [
+        "changed",
+        "denied",
+        "failed",
+        "invalid",
+        "missing"
       ]
     },
     "docs.search": {
@@ -1421,6 +1586,36 @@
         "runningAtOnce": 4
       },
       "arguments": {
+        "id": {
+          "maxLength": 200,
+          "minLength": 1
+        },
+        "text": {
+          "minLength": 1
+        }
+      },
+      "refusals": [
+        "behind",
+        "busy",
+        "changed",
+        "denied",
+        "invalid",
+        "locked",
+        "missing",
+        "too-big",
+        "unfit"
+      ]
+    },
+    "docs.updateEntry": {
+      "limits": {
+        "documentBytes": 512000,
+        "runningAtOnce": 4
+      },
+      "arguments": {
+        "entry": {
+          "maxLength": 20,
+          "minLength": 1
+        },
         "id": {
           "maxLength": 200,
           "minLength": 1
@@ -2316,7 +2511,12 @@
       "robot",
       "idea",
       "book-heart",
-      "graph"
+      "graph",
+      "wand",
+      "hook",
+      "list-check",
+      "brain",
+      "shapes"
     ],
     "folder_icons": [
       "home",
