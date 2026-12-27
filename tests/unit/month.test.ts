@@ -5,9 +5,11 @@ import {
   dayAt,
   daysOf,
   isWhole,
+  sameIn,
   saysOf,
   titleOf,
   weekdayOf,
+  withDay,
   wordsOf,
 } from "../../src/core/month.ts";
 import { entriesOf, said } from "../diary.ts";
@@ -83,4 +85,32 @@ test("a moment falls on the day of this computer, and its weekday is said short"
   assert.equal(dayAt(new Date(2026, 0, 5, 0, 1).toISOString()), "2026-01-05");
   assert.equal(weekdayOf("2026-12-26", "es"), "sáb");
   assert.equal(weekdayOf("2026-12-26", "en"), "sat");
+});
+
+test("a day that went holds its place by date and name, with nothing in it", () => {
+  const days = daysOf(entriesOf({ "2026-01-03": [], "2026-01-01": [] }));
+  const names = (key: string) => withDay(days, key).map((one) => one.key);
+  assert.equal(withDay(days, "2026-01-01 0"), days);
+  assert.deepEqual(names("2026-01-04 0"), ["2026-01-04 0", "2026-01-03 0", "2026-01-01 0"]);
+  assert.deepEqual(names("2026-01-02 0"), ["2026-01-03 0", "2026-01-02 0", "2026-01-01 0"]);
+  assert.deepEqual(names("2025-12-31 0"), ["2026-01-03 0", "2026-01-01 0", "2025-12-31 0"]);
+  assert.deepEqual(names(" 0"), [" 0", "2026-01-03 0", "2026-01-01 0"]);
+
+  const gone = withDay(days, "2026-01-02 0")[1];
+  assert.equal(gone?.entry.day, "2026-01-02");
+  assert.deepEqual(gone?.entry.pieces, []);
+  assert.equal(withDay(days, " 0")[0]?.entry.day, null);
+});
+
+test("a piece is found by what it says, first where it was", () => {
+  const day = only(said.words("Rain"), said.note("Bread"), said.note("Milk"), said.note("Bread"));
+  const [words, first, , second] = day.entry.pieces;
+  assert.ok(words && first && second);
+  assert.equal(sameIn(day, first, 1)?.entry, "0.1");
+  assert.equal(sameIn(day, first, 3)?.entry, "0.3");
+  assert.equal(sameIn(day, second, 2)?.entry, "0.1");
+  assert.equal(sameIn(day, words, 9)?.entry, "0.0");
+  assert.equal(sameIn(day, { ...first, text: { text: "Eggs", cut: false } }, 1), undefined);
+  assert.equal(sameIn(day, { ...first, kind: "signed" }, 1), undefined);
+  assert.equal(sameIn(day, { ...first, at: "2026-01-03 09:00" }, 1), undefined);
 });

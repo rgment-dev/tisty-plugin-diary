@@ -3,7 +3,7 @@ import { Refused, saidOf } from "../../sdk/bridge.ts";
 import { type Correcting, type Corrections, correctionsOn } from "../api/corrections.ts";
 import { closedBetween, corrected, monthsOf, openLink, removed } from "../api/month.ts";
 import { following, type Month } from "../api/shown.ts";
-import { correctionOf, type Day, type Drawing, wordsOf } from "../core/month.ts";
+import { correctionOf, type Day, type Drawing, sameIn, withDay, wordsOf } from "../core/month.ts";
 import type { Words } from "../words/index.ts";
 
 /** What there is to show, and what the person may do with it. */
@@ -20,6 +20,8 @@ export interface Now {
   /** The day being corrected. */
   readonly editing: string | null;
   readonly mayKeep: boolean;
+  /** Whether a day is on its way to Tisty, so nothing is written over what was sent. */
+  readonly isBusy: boolean;
   readonly why: string;
   readonly whyNotKept: string;
 }
@@ -98,25 +100,30 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     if (!sheet) return;
     const day = editing ? dayOf(editing.key) : undefined;
     const isRefused = editing && day && correctionOf(day, editing.text).does === "refuse";
+    const isGone = editing !== null && month !== null && !day;
     const isYear = page.months.length > 0 && month?.days.length === 0;
+    const days = ready();
     screen.draw({
       sheet,
       all: month?.days ?? [],
-      days: ready(),
+      days: days && editing ? withDay(days, editing.key) : days,
       months: isYear ? page.months : null,
       closed: page.closed,
       drawings: month?.drawings ?? new Map(),
       editing: editing?.key ?? null,
       mayKeep: !page.isBusy && !isRefused,
+      isBusy: page.isBusy,
       why: page.why,
-      whyNotKept: page.whyNotKept,
+      whyNotKept: page.whyNotKept || (isGone ? words().dayChanged : ""),
     });
   };
 
   const month = following({
     show(now) {
       page.month = now;
-      draw();
+      const { editing } = page;
+      if (editing && editing.text === editing.was && !dayOf(editing.key)) close();
+      else draw();
     },
     tell(why) {
       page.why = why === null ? "" : (saidOf(why) ?? words().unread);
@@ -132,8 +139,8 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     draw();
   };
   const reopen = async () => {
-    const keys = page.month?.days.map(({ key }) => key) ?? [];
-    const one = await corrections?.left(keys).catch(() => undefined);
+    if (!page.month) return;
+    const one = await corrections?.left().catch(() => undefined);
     if (one && !page.editing && page.sheet?.writable) begin(one);
   };
   const close = () => {
@@ -195,7 +202,9 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
   const look = async (id: string) => {
     const isNew = page.month?.id !== id;
     corrections ??= correctionsOn(id, (why) => {
-      if (why !== null && page.editing) page.whyNotKept = words().draftLost;
+      if (why === null || !page.editing) return;
+      page.whyNotKept = words().draftLost;
+      draw();
     });
     const reading = month.look(id);
     if (page.sheet?.pageOfTitle === null)
@@ -246,18 +255,25 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       const { editing } = page;
       if (editing && !page.isBusy && editing.text === editing.was) close();
     },
-    remove: (key, nth) =>
+    remove(key, nth) {
+      const was = dayOf(key)?.entry.pieces[nth];
+      if (!was) return;
       void once(
         async () => {
-          const entry = dayOf(key)?.entry.pieces[nth]?.entry;
-          if (!page.month || !entry) return;
+          const day = dayOf(key);
+          const entry = day && sameIn(day, was, nth)?.entry;
+          if (!page.month || !entry) {
+            page.why = words().notDone;
+            return;
+          }
           const { id, print } = page.month;
           if ((await removed({ id, print, entry })).answer === "done") await month.look(id);
         },
         (why) => {
           page.why = saidOf(why) ?? words().notDone;
         },
-      ),
+      );
+    },
     openLink: (link, print) => page.month && openLink(page.month.id, print, link),
     leave: async () => corrections?.now(),
   };

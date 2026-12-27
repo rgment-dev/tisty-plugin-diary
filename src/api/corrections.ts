@@ -13,8 +13,8 @@ export interface Correcting {
 }
 
 export interface Corrections {
-  /** The one the person left halfway, for any of these days. */
-  left(keys: readonly string[]): Promise<Correcting | undefined>;
+  /** The one the person left halfway on this page, whether its day is still there or not. */
+  left(): Promise<Correcting | undefined>;
   /** Keeps it after a pause in the typing. */
   soon(one: Correcting): void;
   /** Keeps now what was waiting for that pause. */
@@ -47,12 +47,12 @@ export function correctionsOn(page: string, tell: (why: unknown) => void): Corre
     return inTurn(() => call("store.set", { key: start + key, value: { was, text } }));
   };
   return {
-    async left(keys) {
+    async left() {
       await last;
       const { items } = await call("store.list", {});
-      const key = keys.find((one) => items.includes(start + one));
+      const key = items.find((one) => one.startsWith(start));
       if (key === undefined) return undefined;
-      return asCorrecting(key, (await call("store.get", { key: start + key })).value);
+      return asCorrecting(key.slice(start.length), (await call("store.get", { key })).value);
     },
     soon(one) {
       waiting = one;

@@ -1,4 +1,4 @@
-import type { DocEntry } from "tisty-api";
+import type { DocEntry, DocPiece } from "tisty-api";
 
 export interface Day {
   /** Names the day from one reading to the next, which the name Tisty gives its entry does not. */
@@ -24,6 +24,20 @@ export function daysOf(entries: readonly DocEntry[]): Day[] {
   });
 }
 
+/** These days with the one of that name in its place, holding nothing, when it is no longer there. */
+export function withDay(days: readonly Day[], key: string): readonly Day[] {
+  if (days.some((one) => one.key === key)) return days;
+  const [day = ""] = key.split(" ");
+  const gone: Day = {
+    key,
+    entry: { entry: "", day: day || null, heading: null, level: null, pieces: [] },
+  };
+  // The newest is on top, and what has no day goes over them all.
+  const under = days.findIndex(({ entry }) => !day || (entry.day !== null && entry.day < day));
+  const at = under < 0 ? days.length : under;
+  return [...days.slice(0, at), gone, ...days.slice(at)];
+}
+
 /** What is corrected of a day: all its words but its notes. */
 export const wordsOf = ({ entry }: Day): string =>
   entry.pieces
@@ -33,9 +47,17 @@ export const wordsOf = ({ entry }: Day): string =>
 
 export const isWhole = ({ entry }: Day): boolean => entry.pieces.every(({ text }) => !text.cut);
 
+const saidIn = ({ kind, at, text }: DocPiece) => [kind, at, text.text];
+
 /** Tells whether two readings of a day hold the same. */
-export const saysOf = ({ entry }: Day): string =>
-  JSON.stringify(entry.pieces.map(({ kind, at, text }) => [kind, at, text.text]));
+export const saysOf = ({ entry }: Day): string => JSON.stringify(entry.pieces.map(saidIn));
+
+/** The piece of a day that says the same as this one did, looked for first where it was. */
+export function sameIn(day: Day, was: DocPiece, nth: number): DocPiece | undefined {
+  const { pieces } = day.entry;
+  const said = JSON.stringify(saidIn(was));
+  return [pieces[nth], ...pieces].find((one) => one && JSON.stringify(saidIn(one)) === said);
+}
 
 export type Correction =
   | { readonly does: "nothing" }

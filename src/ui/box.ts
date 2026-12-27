@@ -7,7 +7,13 @@ export interface Box {
   readonly place: HTMLElement;
   show(text: string): void;
   focus(): void;
-  draw(words: Words, now: { readonly mayKeep: boolean; readonly why: string }): void;
+  draw(words: Words, now: Now): void;
+}
+
+interface Now {
+  readonly mayKeep: boolean;
+  readonly isBusy: boolean;
+  readonly why: string;
 }
 
 interface Actions {
@@ -47,8 +53,9 @@ export function box({ typed, keep, cancel }: Actions): Box {
       text.focus();
       text.setSelectionRange(text.value.length, text.value.length);
     },
-    draw(words, { mayKeep, why }) {
+    draw(words, { mayKeep, isBusy, why }) {
       text.ariaLabel = words.dayWords;
+      text.readOnly = isBusy;
       say(leave, words.cancel);
       say(save, words.keep);
       name(save, words.keep);

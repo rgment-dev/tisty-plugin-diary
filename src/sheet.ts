@@ -92,8 +92,8 @@ function lineOfDays(readsTasks: boolean): Days {
     {
       words,
       write: correcting.show,
-      draw({ sheet, all, editing, mayKeep, whyNotKept, ...now }) {
-        correcting.draw(words(), { mayKeep, why: whyNotKept });
+      draw({ sheet, all, editing, mayKeep, isBusy, whyNotKept, ...now }) {
+        correcting.draw(words(), { mayKeep, isBusy, why: whyNotKept });
         show({
           ...now,
           ...titleOf(sheet, all, root.lang),
@@ -107,9 +107,19 @@ function lineOfDays(readsTasks: boolean): Days {
     },
     readsTasks,
   );
-  document.addEventListener("pointerdown", ({ target }) => {
-    if (!(target as Element).closest(".editing")) line.leaveAlone();
+  const isOutside = ({ target }: Event) => !(target as Element).closest(".editing");
+  let beganOutside = false;
+  document.addEventListener("pointerdown", (event) => {
+    beganOutside = isOutside(event);
   });
+  // Once the press ends: closed as it begins, what is under it would move and the press would land elsewhere.
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (beganOutside && isOutside(event)) line.leaveAlone();
+    },
+    { capture: true },
+  );
   window.addEventListener("blur", () => void line.leave());
   return line;
 }

@@ -1,6 +1,6 @@
 import type { TaskCard } from "tisty-api";
 import { made, name, place, say } from "../../sdk/draw.ts";
-import { type Day, type Drawing, isWhole, stuckAt, weekdayOf } from "../core/month.ts";
+import { type Day, type Drawing, isWhole, saysOf, stuckAt, weekdayOf } from "../core/month.ts";
 import type { Words } from "../words/index.ts";
 
 export interface DayActions {
@@ -66,7 +66,7 @@ export const dayRow =
     const closed = closedList(openTask);
     let day = first;
     let drawing: Drawing | undefined;
-    let isShown = false;
+    let written: string | undefined;
     let mayEdit = false;
 
     const dress = (words: Words, language: string) => {
@@ -130,9 +130,10 @@ export const dayRow =
       said.classList.toggle("may-edit", mayEdit);
       said.tabIndex = mayEdit ? 0 : -1;
       const next = drawings.get(day.key);
-      if (!isShown || next !== drawing) {
+      const says = saysOf(day);
+      if (says !== written || next !== drawing) {
         drawing = next;
-        isShown = true;
+        written = says;
         if (next) said.innerHTML = next.html;
         else
           said.replaceChildren(
