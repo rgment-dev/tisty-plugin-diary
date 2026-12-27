@@ -10,6 +10,16 @@ export const en = {
   note: (most: number) => `A short note, ${most} characters at most`,
   stick: "Stick a note",
   keep: "Keep",
+  cancel: "Cancel",
+  dayWords: "This day's words",
+  empty: "What you write today shows up here",
+  unstick: "Remove this note",
+  strike: "Delete this entry",
+  closed: (many: number) => (many === 1 ? "1 task closed" : `${many} tasks closed`),
+  dayChanged:
+    "This day changed in the meantime, here or on another computer. Copy what you wrote, then cancel and open it again to see it as it is now.",
+  unread: "This page could not be read",
+  notDone: "It could not be done",
   lost,
   draftLost: "The draft could not be kept. Send it before you leave",
   // Where the words of Tisty would mislead here, or say nothing of what was written.
@@ -24,5 +34,12 @@ export const en = {
     full: draftTooLong,
     // Who took the permission back knows, and needs no reminder at each pause.
     denied: "",
+  } satisfies Reasons,
+  // Where the words of Tisty would not say what to do with a day being corrected.
+  dayReasons: {
+    unfit:
+      "What you wrote leaves something open, such as a block of code, and it would take in what follows. Close it and try again",
+    invalid: lost,
+    failed: lost,
   } satisfies Reasons,
 };

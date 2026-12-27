@@ -1,8 +1,9 @@
 {
   "name": "Journal",
-  "description": "Ton journal : écris ce qui s'est passé aujourd'hui, colle de courtes notes sur la journée et garde tout en Markdown.",
+  "description": "Montre ton journal jour par jour, où tu écris, corriges et colles de courtes notes. Pour cela, il lit tout ce que tu y as écrit. Tes journées restent en Markdown sur ton ordinateur. Il ne se connecte jamais à Internet.",
   "keywords": ["journal intime", "jour", "notes", "quotidien"],
-  "about": "Écris ce qui s'est passé aujourd'hui juste au-dessus de tes journées, ou colle une courte note sur la journée. La capture rapide a aussi un mode Journal.\n\nTisty garde tes journées en Markdown : cette extension ne fait que transmettre tes mots, et ne lit jamais les journées déjà écrites. Si tu la désactives, elles restent où elles sont.\n\nElle ne se connecte jamais à Internet.",
+  "about": "Écris ce qui s'est passé aujourd'hui juste au-dessus de tes journées, ou colle une courte note sur la journée. Clique sur une journée pour la corriger. La capture rapide a aussi un mode Journal.\n\nTisty garde tes journées en Markdown. Cette extension les lit pour les montrer et te laisser les corriger, et Tisty te demande avant de retirer quoi que ce soit. Si tu la désactives, elles restent où elles sont.\n\nElle ne se connecte jamais à Internet.",
+  "sheets": { "diary": "Journal" },
   "captures": {
     "day": {
       "title": "Journal",
@@ -12,10 +13,12 @@
   },
   "permissions": {
     "ui.sheets-others": "Montrer le journal avec l'endroit où écrire aujourd'hui.",
-    "docs.private": "Ouvrir le journal. Il ne lit jamais tes journées.",
-    "docs.write": "Ajouter ce qui est écrit à la page du jour.",
+    "docs.private": "Montrer tes journées et te laisser les corriger. Il lit tout ce que tu as écrit dans ton journal.",
+    "docs.write": "Garder ce que tu écris aujourd'hui, et ce que tu corriges ou retires.",
     "store.own": "Garder sur cet ordinateur ce qui est écrit et pas encore envoyé.",
     "ui.capture": "Ajouter le mode Journal à la saisie rapide.",
-    "ui.open": "Ouvrir la page du jour après y avoir écrit."
+    "ui.open": "Ouvrir la page du jour après y avoir écrit, et les liens et tâches sur lesquels tu cliques.",
+    "tasks.read": "Montrer les tâches terminées chaque jour.",
+    "docs.locked": "Montrer aussi les mois verrouillés."
   }
 }

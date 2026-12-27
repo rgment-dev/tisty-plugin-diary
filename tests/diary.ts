@@ -1,5 +1,6 @@
 import type { TestContext } from "node:test";
 import type { Frame } from "playwright-core";
+import type { DocEntry, DocPiece } from "tisty-api";
 import { tisty } from "../sdk/simulated.mjs";
 
 export { eventually } from "../sdk/simulated.mjs";
@@ -7,6 +8,68 @@ export { eventually } from "../sdk/simulated.mjs";
 export const SHOWN = "2026-01-01-sheet.md";
 export const written = (id = SHOWN) => ({ id, print: "0".repeat(64) });
 
+export const PRINT = "0".repeat(64);
+
+const piece = (kind: DocPiece["kind"], text: string, more: Partial<DocPiece> = {}) =>
+  ({ kind, text: { text, cut: false }, at: null, via: null, ...more }) as const;
+
+export type Said = Omit<DocPiece, "entry">;
+type ByDate = Readonly<Record<string, readonly Said[]>>;
+type InAList = readonly (readonly [string, readonly Said[]])[];
+/** By their date, or in a list when a date has more than one. */
+type Days = ByDate | InAList;
+
+const isList = (days: Days): days is InAList => Array.isArray(days);
+
+/** The entries of a page, named as Tisty names them. */
+export const entriesOf = (days: Days): DocEntry[] =>
+  (isList(days) ? days : Object.entries(days)).map(([day, pieces], nth) => ({
+    entry: String(nth),
+    day,
+    heading: day,
+    level: 2,
+    pieces: pieces.map((one, at) => ({ ...one, entry: `${nth}.${at}` })),
+  }));
+
+export const said = {
+  words: (text: string) => piece("words", text),
+  note: (text: string) => piece("note", text, { at: "2026-01-02 10:11" }),
+  signed: (text: string) => piece("signed", text, { via: "Helper", at: "2026-01-01 10:00" }),
+};
+
+/** A month as Tisty would keep it, which reads, draws, corrects and takes out. */
+export function month(first: Days) {
+  let entries = entriesOf(first);
+  let turn = 0;
+  const print = () => String(turn).padStart(64, "0");
+  const change = (next: Days) => {
+    entries = entriesOf(next);
+    turn += 1;
+  };
+  // Tisty draws a note of a day on its own paper.
+  const inside = ({ kind, text }: DocPiece) =>
+    kind === "note"
+      ? `<blockquote class="callout" data-callout="idea" data-hue="pink" data-side="right"><p>${text.text}</p></blockquote>`
+      : `<p>${text.text}</p>`;
+  const drawn = ({ entry, pieces }: DocEntry) => ({
+    entry,
+    html: pieces.map((one) => `<section data-entry="${one.entry}">${inside(one)}</section>`).join(""),
+  });
+  return {
+    change,
+    print,
+    entries: () => entries,
+    answers: {
+      "docs.listEntries": () => ({ items: entries, next: null, print: print() }),
+      "docs.draw": ({ entries: wanted }: { readonly entries?: readonly string[] }) => ({
+        items: entries.filter(({ entry }) => !wanted || wanted.includes(entry)).map(drawn),
+        next: null,
+      }),
+    } satisfies Answers,
+  };
+}
+
+type Answers = NonNullable<NonNullable<Parameters<typeof tisty>[1]>["answers"]>;
 type Mine = Awaited<ReturnType<typeof tisty>>;
 
 export const asked = (mine: Mine, method: Parameters<Mine["asked"]>[0]) => mine.asked(method);
@@ -20,17 +83,22 @@ export const reasonOf = (said: { readonly refused: { readonly data: unknown } | 
 export function pageOf(frame: Frame) {
   return {
     frame,
-    text: frame.locator("textarea"),
+    text: frame.locator(".composer textarea"),
     send: frame.locator(".send"),
     stick: frame.locator(".stick"),
-    trouble: frame.locator("p"),
+    trouble: frame.locator(".composer .trouble"),
+    days: frame.locator(".day"),
+    box: frame.locator(".box textarea"),
+    keep: frame.locator(".box .keep"),
+    why: frame.locator(".box .trouble"),
+    over: frame.locator("body > .trouble"),
   };
 }
 
 export async function sheet(t: TestContext, how: Parameters<typeof tisty>[1] = {}) {
   const mine = await tisty(t, {
     ...how,
-    answers: { "docs.addEntry": written(), ...how.answers },
+    answers: { ...month({}).answers, "docs.addEntry": written(), ...how.answers },
   });
   const page = pageOf(await mine.open("sheet.html"));
   await page.send.waitFor();

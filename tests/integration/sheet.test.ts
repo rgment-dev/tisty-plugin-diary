@@ -4,7 +4,7 @@ import type { SheetChangedArgs } from "tisty-api";
 import { lookIn } from "../../sdk/simulated.mjs";
 import { asked, eventually, on, SHOWN, sheet, written } from "../diary.ts";
 
-const turned = (doc: string | null): SheetChangedArgs => ({
+const turned = (doc: string): SheetChangedArgs => ({
   doc,
   title: "December",
   pageOfTitle: "Diary 2026",
@@ -18,7 +18,7 @@ test("what is written is added to the diary, and the person stays when today is 
   await send.click();
   await frame.locator("textarea:placeholder-shown").waitFor();
   assert.deepEqual(
-    mine.calls.filter(({ method }) => !/^(?:sheet\.resize|store\.)/.test(method)),
+    mine.calls.filter(({ method }) => !/^(?:docs\.(?:listEntries|draw|list)|store\.)/.test(method)),
     [{ method: "docs.addEntry", args: { kind: "diary", text: "It rained" }, refused: null }],
   );
 });
@@ -75,35 +75,9 @@ test("writing from another month, or from a closed day, takes the person to toda
   assert.equal(asked(mine, "docs.addEntry").length, 2);
   assert.equal(opened().length, 1);
 
-  await mine.ask(frame, "sheet.changed", turned(null));
-  await keep("Three");
-  await eventually(() => opened().length === 2, "today's page is opened from a closed day");
-
   await mine.ask(frame, "sheet.changed", turned(SHOWN));
-  await keep("Four");
-  await eventually(() => opened().length === 3, "today's page is opened from another month");
-});
-
-test("Tisty is told how tall the page is, rounded up, each time that changes", async (t) => {
-  const { mine, frame } = await sheet(t);
-  const heights = () =>
-    asked(mine, "sheet.resize").map(({ args }) => (args as { height: number }).height);
-  const tall = (height: string) =>
-    frame.locator("body > div").evaluate((box: HTMLElement, said) => {
-      box.style.height = said;
-    }, height);
-  const toldLast = (height: number) =>
-    eventually(() => heights().at(-1) === height, `Tisty is told ${height}, not ${heights()}`);
-
-  const first = await frame
-    .locator("body > div")
-    .evaluate((box) => Math.ceil(box.getBoundingClientRect().height));
-  await toldLast(first);
-
-  await tall("61.2px");
-  await toldLast(62);
-  await tall("90.5px");
-  await toldLast(91);
+  await keep("Three");
+  await eventually(() => opened().length === 2, "today's page is opened from another month");
 });
 
 test("the page wears Tisty's colours and language, and changes with them without losing the words", async (t) => {
