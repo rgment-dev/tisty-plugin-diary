@@ -10,8 +10,11 @@ each thing they would notice.
 - What you type is kept within two seconds, though you never pause.
 - The plugin shows your days itself, one under another, and lets you correct a day where
   it stands. To do that, it now reads everything you wrote in your diary.
+- A day you leave half corrected is kept on this computer, and offered again when you go
+  back to its month. If it changed meanwhile, you see both and choose which one stays.
 - A note or an entry goes with its ×, once Tisty shows you what goes and you say yes.
 - The **Diary** mode of the quick capture can have a shortcut of its own, which you pick
   in Settings.
-- It may ask for two more permissions, and works without them: to read your tasks, for the
-  ones you finished each day, and to open the months you locked.
+- It may ask for three more permissions, and works without them: to read your tasks, for the
+  ones you finished each day; to hear when one is done, so it shows at once; and to open the
+  months you locked.

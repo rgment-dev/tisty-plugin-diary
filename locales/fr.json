@@ -19,6 +19,7 @@
     "ui.capture": "Ajouter le mode Journal à la saisie rapide.",
     "ui.open": "Ouvrir la page du jour après y avoir écrit, et les liens et tâches sur lesquels tu cliques.",
     "tasks.read": "Montrer les tâches terminées chaque jour.",
+    "events.hear": "Montrer une tâche sur sa journée dès que tu la termines.",
     "docs.locked": "Montrer aussi les mois verrouillés."
   }
 }

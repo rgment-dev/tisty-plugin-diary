@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   correctionOf,
-  dayAt,
   daysOf,
   isWhole,
+  monthIn,
+  newestFirst,
   sameIn,
   saysOf,
   titleOf,
@@ -12,7 +13,7 @@ import {
   withDay,
   wordsOf,
 } from "../../src/core/month.ts";
-import { entriesOf, type Said, said } from "../diary.ts";
+import { cardOf, entriesOf, type Said, said } from "../diary.ts";
 
 const only = (...pieces: readonly Said[]) => {
   const [day] = daysOf(entriesOf({ "2026-01-01": pieces }));
@@ -41,16 +42,16 @@ test("what is corrected of a day is all it says but its notes", () => {
   assert.equal(isWhole(only(cut)), false);
 });
 
-test("a correction writes the words, and with none left takes out the day or its words alone", () => {
+test("a correction writes the words, and with none left takes out the day or all its words", () => {
   const plain = only(said.words("Rain"));
   assert.deepEqual(correctionOf(plain, " Rain\n"), { does: "nothing" });
   assert.deepEqual(correctionOf(plain, "Sun\n"), { does: "write", entry: "0", text: "Sun" });
-  assert.deepEqual(correctionOf(plain, " \n"), { does: "remove", entry: "0" });
+  assert.deepEqual(correctionOf(plain, " \n"), { does: "remove", entry: "0", keepNotes: false });
 
   const noted = only(said.note("Bread"), said.words("Rain"));
-  assert.deepEqual(correctionOf(noted, ""), { does: "remove", entry: "0.1" });
+  assert.deepEqual(correctionOf(noted, ""), { does: "remove", entry: "0", keepNotes: true });
   const signed = only(said.words("Rain"), said.note("Bread"), said.signed("Done"));
-  assert.deepEqual(correctionOf(signed, ""), { does: "refuse" });
+  assert.deepEqual(correctionOf(signed, ""), { does: "remove", entry: "0", keepNotes: true });
 });
 
 test("two readings of a day say the same whatever Tisty names its pieces", () => {
@@ -70,8 +71,9 @@ test("the title is today in the month under way, and the one of the page in any 
   });
   assert.deepEqual(titleOf(page("Diciembre", "Diario 2026"), [], "es"), {
     over: "Diciembre 2026",
-    big: "sábado 26",
+    big: "Sábado 26",
   });
+  assert.equal(titleOf(page("Décembre", "Journal 2026"), [], "fr").big, "Samedi 26");
   assert.equal(titleOf(page("November", "Diary 2026"), [], "en").big, "November");
   assert.equal(titleOf(page("December", "Diary 2025"), [], "en").big, "December");
   // Its title is in another language than the one Tisty speaks now.
@@ -80,9 +82,7 @@ test("the title is today in the month under way, and the one of the page in any 
   assert.deepEqual(titleOf(page("Diary 2026", null), [], "en"), { over: "", big: "Diary 2026" });
 });
 
-test("a moment falls on the day of this computer, and its weekday is said short", () => {
-  assert.equal(dayAt(new Date(2026, 0, 5, 23, 59).toISOString()), "2026-01-05");
-  assert.equal(dayAt(new Date(2026, 0, 5, 0, 1).toISOString()), "2026-01-05");
+test("a weekday is said short", () => {
   assert.equal(weekdayOf("2026-12-26", "es"), "sáb");
   assert.equal(weekdayOf("2026-12-26", "en"), "sat");
 });
@@ -113,4 +113,15 @@ test("a piece is found by what it says, first where it was", () => {
   assert.equal(sameIn(day, { ...first, text: { text: "Eggs", cut: false } }, 1), undefined);
   assert.equal(sameIn(day, { ...first, kind: "signed" }, 1), undefined);
   assert.equal(sameIn(day, { ...first, at: "2026-01-03 09:00" }, 1), undefined);
+});
+
+test("the months of a year go by their name, in any language and with what was added to it", () => {
+  const months = ["Mars", "Diciembre", "2", "January", "Août 2026", "Mi abril: Lisboa"];
+  const named = months.map((title) => cardOf(title, title));
+  assert.deepEqual(
+    newestFirst(named).map(({ title }) => title),
+    ["Diciembre", "Août 2026", "Mi abril: Lisboa", "Mars", "January", "2"],
+  );
+  assert.deepEqual(newestFirst([]), []);
+  assert.deepEqual(named.map(monthIn), [3, 12, 0, 1, 8, 4]);
 });

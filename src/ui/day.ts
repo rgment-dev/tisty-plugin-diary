@@ -19,10 +19,28 @@ export interface Around {
   readonly closed: ReadonlyMap<string, readonly TaskCard[]>;
   readonly drawings: ReadonlyMap<string, Drawing>;
   /** The day being corrected, with the box to do it in. */
-  readonly editing: { readonly key: string; readonly box: HTMLElement } | null;
+  readonly editing: {
+    readonly key: string;
+    readonly box: HTMLElement;
+    readonly isChanged: boolean;
+  } | null;
 }
 
-const KEEPS_ITS_PRESS = "[data-link], summary, button, input, [data-kind='note']";
+// Where the day and its links are in the page, which moves when another day comes over it.
+const PLACES = / data-(?:entry|link)="[^"]*"/g;
+const looksAlike = (was: Drawing | undefined, now: Drawing | undefined): boolean =>
+  was === now || was?.html.replace(PLACES, "") === now?.html.replace(PLACES, "");
+
+/** Gives the links on the screen the numbers they have now, and leaves all else as it is. */
+function renumber(shown: HTMLElement, html: string) {
+  const now = made("template");
+  now.innerHTML = html;
+  const next = now.content.querySelectorAll<HTMLElement>("[data-link]");
+  for (const [nth, link] of shown.querySelectorAll<HTMLElement>("[data-link]").entries())
+    link.dataset.link = next[nth]?.dataset.link;
+}
+
+const KEEPS_ITS_PRESS = "[data-link], .media, summary, button, input, [data-kind='note']";
 
 function closedList(openTask: (id: string) => void) {
   const count = made("summary");
@@ -67,6 +85,7 @@ export const dayRow =
     let day = first;
     let drawing: Drawing | undefined;
     let written: string | undefined;
+    let spoken = "";
     let mayEdit = false;
 
     const dress = (words: Words, language: string) => {
@@ -125,15 +144,20 @@ export const dayRow =
       row.classList.toggle("today", date === today);
       const isEditing = editing?.key === day.key;
       row.classList.toggle("editing", isEditing);
+      row.classList.toggle("changed", isEditing && editing.isChanged);
       row.classList.toggle("still", !writable);
       mayEdit = writable && !isEditing && isWhole(day);
       said.classList.toggle("may-edit", mayEdit);
       said.tabIndex = mayEdit ? 0 : -1;
       const next = drawings.get(day.key);
       const says = saysOf(day);
-      if (says !== written || next !== drawing) {
-        drawing = next;
+      // Put in again, the same HTML would stop what is playing and load its photos once more.
+      const isSame = says === written && language === spoken && looksAlike(drawing, next);
+      if (isSame && next && next !== drawing) renumber(said, next.html);
+      drawing = next;
+      if (!isSame) {
         written = says;
+        spoken = language;
         if (next) said.innerHTML = next.html;
         else
           said.replaceChildren(

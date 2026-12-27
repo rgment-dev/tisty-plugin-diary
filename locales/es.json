@@ -15,6 +15,7 @@
     "ui.capture": "Agregar el modo Diario a la captura rápida.",
     "ui.open": "Llevarte a la página de hoy después de escribir en ella y abrir los enlaces y las tareas que pulses.",
     "tasks.read": "Mostrar las tareas que terminaste cada día.",
+    "events.hear": "Mostrar una tarea en su día apenas la terminas.",
     "docs.locked": "Mostrar también los meses que bloqueaste."
   }
 }

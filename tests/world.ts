@@ -1,5 +1,6 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { SheetChangedArgs } from "tisty-api";
-import type { Day } from "../src/core/month.ts";
+import { type Day, wordsOf } from "../src/core/month.ts";
 import { en } from "../src/words/en.ts";
 
 /** An entry of the diary, which keeps its number wherever it moves to. */
@@ -7,6 +8,7 @@ export interface Said {
   readonly uid: number;
   readonly day: string;
   readonly words: string;
+  readonly note?: string;
 }
 
 /** How the next correction ends: "timeout" is one that was written though its answer never came. */
@@ -17,6 +19,9 @@ interface Asked {
   readonly print: string;
   readonly entry: string;
   readonly text: string;
+  readonly keepNotes?: boolean;
+  readonly key: string;
+  readonly value: unknown;
   readonly entries?: readonly string[];
 }
 
@@ -32,13 +37,20 @@ interface Gate {
 
 class No extends Error {}
 
-const CODES: Readonly<Record<string, number>> = { changed: 3, denied: 1, timeout: 4 };
+const CODES: Readonly<Record<string, number>> = { changed: 3, denied: 1, timeout: 4, failed: -32603 };
+const asking = new AsyncLocalStorage<{ readonly world: World; readonly page: number }>();
 
-/** A Tisty in memory, with its documents, that can be slow and can say no. */
+/** A Tisty in memory, with its documents and what the plugin keeps, that can be slow and can fail. */
 export class World {
   readonly docs = new Map<string, readonly Said[]>();
+  readonly store = new Map<string, unknown>();
+  readonly gone = new Set<number>();
+  /** The calls that fail once. */
+  readonly fails = new Set<string>();
+  /** What could not be kept, with the page that has it in its memory alone. */
+  readonly unkept = new Map<string, number>();
   /** Told of each correction as it is written. */
-  written: (id: string, entry: Said, text: string) => void = () => undefined;
+  written: (page: number, id: string, entry: Said, text: string) => void = () => undefined;
   outcome: Outcome = "ok";
   readonly #prints = new Map<string, number>();
   readonly #gates = new Map<string, Gate>();
@@ -67,42 +79,58 @@ export class World {
     this.#gates.clear();
   }
 
-  async answer(method: string, args: Asked): Promise<unknown> {
+  async answer(page: number, method: string, args: Asked): Promise<unknown> {
+    if (this.gone.has(page)) throw new No("denied");
     const outcome = this.outcome;
     await this.#gates.get(method)?.opened;
-    const said = this.#do(method, args, outcome);
+    const said = this.#do(page, method, args, outcome);
     await this.#gates.get(`after ${method}`)?.opened;
     if (said instanceof No) throw said;
     return said;
   }
 
   #entries(id: string) {
-    return (this.docs.get(id) ?? []).map(({ uid, day, words }, nth) => ({
+    return (this.docs.get(id) ?? []).map(({ uid, day, words, note }, nth) => ({
       uid,
       entry: String(nth),
       day,
       heading: day,
       level: 2,
       pieces: [
-        { entry: `${nth}.0`, kind: "words", text: { text: words, cut: false }, at: null, via: null },
-      ],
+        ...(words ? [{ kind: "words", text: words }] : []),
+        ...(note ? [{ kind: "note", text: note }] : []),
+      ].map(({ kind, text }, at) => ({
+        entry: `${nth}.${at}`,
+        kind,
+        text: { text, cut: false },
+        at: null,
+        via: null,
+      })),
     }));
   }
 
-  #write({ id, print, entry, text }: Asked, outcome: Outcome): unknown {
+  #write(page: number, { id, print, entry, text, keepNotes }: Asked, outcome: Outcome): unknown {
     if (print !== this.print(id)) return new No("changed");
     if (outcome === "denied") return new No("denied");
     const now = this.docs.get(id) ?? [];
     const hit = now[Number(entry)];
     if (!hit) return new No("changed");
-    this.written(id, hit, text ?? "");
-    const others = (one: Said) => (one === hit ? (text ? [{ ...one, words: text }] : []) : [one]);
+    // As Tisty: to keep the notes there must be some, and words to take out.
+    if (keepNotes && !(hit.note && hit.words)) return new No("denied");
+    this.written(page, id, hit, text ?? "");
+    const isLeft = Boolean(text) || keepNotes;
+    const others = (one: Said) =>
+      one === hit ? (isLeft ? [{ ...one, words: text ?? "" }] : []) : [one];
     this.change(id, now.flatMap(others));
     if (outcome === "timeout") return new No("timeout");
     return { answer: "done", id, print: this.print(id) };
   }
 
-  #do(method: string, args: Asked, outcome: Outcome): unknown {
+  #do(page: number, method: string, args: Asked, outcome: Outcome): unknown {
+    if (this.fails.delete(method)) {
+      if (method === "store.set") this.unkept.set((args.value as { text: string }).text, page);
+      return new No("failed");
+    }
     switch (method) {
       case "docs.listEntries":
         return { items: this.#entries(args.id), next: null, print: this.print(args.id) };
@@ -114,15 +142,43 @@ export class World {
       }
       case "docs.updateEntry":
       case "docs.deleteEntry":
-        return this.#write(args, outcome);
+        return this.#write(page, args, outcome);
+      case "store.set":
+        this.store.set(args.key, args.value);
+        return null;
+      case "store.get":
+        return { value: this.store.get(args.key) ?? null };
+      case "store.list":
+        return { items: [...this.store.keys()], next: null };
+      case "store.delete":
+        return { deleted: this.store.delete(args.key) };
       default:
         return new No("denied");
     }
   }
 }
 
-// The bridge is one for the whole process, and so is what answers it.
-let answering = new World();
+/** A clock that only moves when it is told, for what waits for a pause. */
+export function clock() {
+  const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+  const waiting = new Map<number, { readonly at: number; run(): void }>();
+  let now = 0;
+  let made = 0;
+  const start = (run: () => void, ms = 0) => {
+    made += 1;
+    const inside = AsyncLocalStorage.snapshot();
+    waiting.set(made, { at: now + ms, run: () => inside(run) });
+    return made;
+  };
+  Object.assign(globalThis, { setTimeout: start, clearTimeout: (id: number) => waiting.delete(id) });
+  return {
+    move(ms: number) {
+      now += ms;
+      for (const [id, { at, run }] of [...waiting]) if (at <= now && waiting.delete(id)) run();
+    },
+    stop: () => Object.assign(globalThis, real),
+  };
+}
 
 const TOP = {};
 const LOOK = { theme: {}, hues: {}, dark: false, language: "en" };
@@ -144,8 +200,10 @@ export async function plugin() {
   const port: Port = {
     postMessage(text) {
       const { id, method, params } = JSON.parse(text);
+      const from = asking.getStore();
+      if (!from) throw new Error(`nobody asked for ${method}`);
       const reply = (said: object) => port.onmessage?.({ data: JSON.stringify({ id, ...said }) });
-      answering.answer(method, params).then(
+      from.world.answer(from.page, method, params).then(
         (result) => reply({ result }),
         ({ message }: Error) => reply({ error: { code: CODES[message], message } }),
       );
@@ -159,16 +217,27 @@ export async function plugin() {
 type DaysOn = Awaited<ReturnType<typeof plugin>>;
 type Now = Parameters<Parameters<DaysOn>[0]["draw"]>[0];
 
-/** A page of the diary over this Tisty, as whoever is in front of it sees it. */
+/** An entry as a page shows it. */
+export interface Shown extends Said {
+  /** How many its date has. */
+  readonly of: number;
+}
+
+let pages = 0;
+
+/** A page of the diary in one window, as whoever is in front of it sees it. */
 export function pageIn(world: World, daysOn: DaysOn, first: string) {
-  answering = world;
+  pages += 1;
+  const id = pages;
+  const inside = <T>(work: () => T): T => asking.run({ world, page: id }, work);
   let doc = first;
   let isWritable = true;
   let text = "";
   let now: Now | undefined;
   let isFresh = true;
   let rewritten = 0;
-  const line = daysOn(
+  const line = inside(() =>
+    daysOn(
       {
         words: () => en,
         write(said) {
@@ -182,6 +251,7 @@ export function pageIn(world: World, daysOn: DaysOn, first: string) {
         },
       },
       false,
+    ),
   );
   const sheet = (): SheetChangedArgs => ({
     doc,
@@ -190,7 +260,14 @@ export function pageIn(world: World, daysOn: DaysOn, first: string) {
     today: "2026-01-02",
     writable: isWritable,
   });
+  const shownIn = (day: Day): Shown => ({
+    uid: (day as Day & { readonly entry: { readonly uid: number } }).entry.uid,
+    day: day.entry.day ?? "",
+    words: wordsOf(day),
+    of: now?.all.filter(({ entry }) => entry.day === day.entry.day).length ?? 0,
+  });
   return {
+    id,
     doc: () => doc,
     /** What its open box says, or null while none is. */
     box: () => (now && now.editing !== null ? text : null),
@@ -201,29 +278,35 @@ export function pageIn(world: World, daysOn: DaysOn, first: string) {
     turn(next: { readonly doc?: string; readonly writable?: boolean } = {}) {
       doc = next.doc ?? doc;
       isWritable = next.writable ?? isWritable;
-      line.turn(sheet());
+      inside(() => line.turn(sheet()));
     },
     isWritable: () => isWritable,
     /** Opens a day, and gives the entry it is of and how many its date has, as the page read them. */
-    open(nth: number): (Said & { readonly of: number }) | undefined {
-      const day = now?.all[nth] as (Day & { readonly entry: { readonly uid: number } }) | undefined;
+    open(nth: number): Shown | undefined {
+      const day = now?.all[nth];
       if (!day) return undefined;
       const was = isFresh;
       isFresh = true;
-      if (!line.edit(day)) {
-        isFresh = was;
-        return undefined;
-      }
-      const of = now?.all.filter(({ entry }) => entry.day === day.entry.day).length ?? 0;
-      return { uid: day.entry.uid, day: day.entry.day ?? "", words: text, of };
+      if (inside(() => line.edit(day))) return shownIn(day);
+      isFresh = was;
+      return undefined;
+    },
+    /** Puts what is typed over what the day says now, and gives the entry the page shows there. */
+    choose(): Shown | undefined {
+      const day = now?.isChanged && !now.isBusy && now.all.find(({ key }) => key === now?.editing);
+      if (!day) return undefined;
+      const shown = shownIn(day);
+      inside(() => line.keepMine());
+      return shown;
     },
     type(said: string) {
       text = said;
-      line.typed(said);
+      inside(() => line.typed(said));
     },
-    keep: () => line.keep(),
-    cancel: () => line.cancel(),
-    away: () => line.leaveAlone(),
+    keep: () => inside(() => line.keep()),
+    cancel: () => inside(() => line.cancel()),
+    away: () => inside(() => line.leaveAlone()),
+    leave: () => inside(() => line.leave()),
   };
 }
 

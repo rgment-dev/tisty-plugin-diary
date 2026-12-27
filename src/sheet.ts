@@ -12,6 +12,9 @@ import { composer } from "./ui/composer.ts";
 import { openPage } from "./ui/page.ts";
 import { wordsIn } from "./words/index.ts";
 
+// Tisty takes a page that does not answer for a hung one, so leaving never waits longer.
+const LEAVING_MS = 1_000;
+
 let shown: SheetChangedArgs | undefined;
 let days: Days | undefined;
 
@@ -56,8 +59,14 @@ onAsked("look.changed", () => {
   writing.setWords(words());
   days?.wear(isDark());
 });
+onAsked("events.changed", ({ kind }) => {
+  if (kind === "tasks") days?.recount();
+});
 // Tisty asks it before it lets the page go, and waits for what the page asked by then.
-onAsked("ping", draft.leave);
+onAsked("ping", async () => {
+  const late = new Promise<void>((done) => setTimeout(done, LEAVING_MS));
+  await Promise.all([draft.leave(), Promise.race([days?.leave(), late])]);
+});
 window.addEventListener("blur", () => void draft.now());
 window.addEventListener("focus", () => void draft.look());
 
@@ -73,6 +82,7 @@ function lineOfDays(readsTasks: boolean): Days {
   const correcting = box({
     typed: (text) => line.typed(text),
     keep: () => line.keep(),
+    keepMine: () => line.keepMine(),
     cancel: () => line.cancel(),
   });
   const show = openPage(document.body, writing.box, {
@@ -86,8 +96,8 @@ function lineOfDays(readsTasks: boolean): Days {
     {
       words,
       write: correcting.show,
-      draw({ sheet, all, editing, mayKeep, isBusy, whyNotKept, ...now }) {
-        correcting.draw(words(), { mayKeep, isBusy, why: whyNotKept });
+      draw({ sheet, all, editing, isBusy, isChanged, whyNotKept, ...now }) {
+        correcting.draw(words(), { isBusy, isChanged, why: whyNotKept });
         show({
           ...now,
           ...titleOf(sheet, all, root.lang),
@@ -95,7 +105,7 @@ function lineOfDays(readsTasks: boolean): Days {
           language: root.lang,
           today: sheet.today,
           writable: sheet.writable,
-          editing: editing === null ? null : { key: editing, box: correcting.place },
+          editing: editing === null ? null : { key: editing, box: correcting.place, isChanged },
         });
       },
     },
@@ -114,5 +124,6 @@ function lineOfDays(readsTasks: boolean): Days {
     },
     { capture: true },
   );
+  window.addEventListener("blur", () => void line.leave());
   return line;
 }

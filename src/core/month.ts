@@ -1,4 +1,4 @@
-import type { DocEntry, DocPiece } from "tisty-api";
+import type { DocCard, DocEntry, DocPiece } from "tisty-api";
 
 export interface Day {
   /** Names the day from one reading to the next, which the name Tisty gives its entry does not. */
@@ -66,27 +66,18 @@ export function sameIn(day: Day, was: DocPiece, nth: number): DocPiece | undefin
 export type Correction =
   | { readonly does: "nothing" }
   | { readonly does: "write"; readonly entry: string; readonly text: string }
-  | { readonly does: "remove"; readonly entry: string }
-  | { readonly does: "refuse" };
+  | { readonly does: "remove"; readonly entry: string; readonly keepNotes: boolean };
 
 /** What to ask of Tisty so that a day says this. With no words left, the day goes, or only they do when it has notes. */
 export function correctionOf(day: Day, said: string): Correction {
   const text = said.trim();
   if (text === wordsOf(day).trim()) return { does: "nothing" };
   if (text) return { does: "write", entry: day.entry.entry, text };
-  const written = day.entry.pieces.filter(({ kind }) => kind !== "note");
-  if (written.length === day.entry.pieces.length) return { does: "remove", entry: day.entry.entry };
-  const [only, ...more] = written;
-  return only && more.length === 0 ? { does: "remove", entry: only.entry } : { does: "refuse" };
+  const keepNotes = day.entry.pieces.some(({ kind }) => kind === "note");
+  return { does: "remove", entry: day.entry.entry, keepNotes };
 }
 
 const two = (one: number) => String(one).padStart(2, "0");
-
-/** The day a moment falls on, on the clock of this computer. */
-export function dayAt(moment: string): string {
-  const at = new Date(moment);
-  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
-}
 
 const noon = (day: string) => new Date(`${day}T12:00`);
 
@@ -95,6 +86,23 @@ export const weekdayOf = (day: string, language: string): string =>
 
 const monthOf = (day: string, language: string): string =>
   noon(day).toLocaleDateString(language, { month: "long" });
+
+const LANGUAGES = ["en", "es", "fr"];
+const NAMED = new Map(
+  Array.from({ length: 12 }, (_, nth) => nth + 1).flatMap((month) =>
+    LANGUAGES.map((language) => [monthOf(`2026-${two(month)}-01`, language).toLowerCase(), month]),
+  ),
+);
+
+/** Which month a page is, or 0 for one that is none. It keeps the name of the language it was begun in, and what the person added. */
+export function monthIn({ title }: DocCard): number {
+  const said = (title ?? "").toLowerCase().split(/[^\p{L}]+/u);
+  return NAMED.get(said.find((word) => NAMED.has(word)) ?? "") ?? 0;
+}
+
+/** The pages of a year, its newest month first. */
+export const newestFirst = (pages: readonly DocCard[]): DocCard[] =>
+  pages.toSorted((one, other) => monthIn(other) - monthIn(one));
 
 /** When a note was stuck, as its paper says it. Its moment is on the clock of whoever wrote it, so it is not turned to this one. */
 export function stuckAt(moment: string, language: string): string {
@@ -129,5 +137,6 @@ export function titleOf(
     year === today.slice(0, 4) && big.toLowerCase() === monthOf(today, language).toLowerCase();
   if (!isNamed && !days.some(({ entry }) => entry.day?.startsWith(month))) return { over, big };
   const weekday = noon(today).toLocaleDateString(language, { weekday: "long" });
-  return { over, big: `${weekday} ${Number(today.slice(8))}` };
+  const first = weekday.charAt(0).toLocaleUpperCase(language);
+  return { over, big: `${first}${weekday.slice(1)} ${Number(today.slice(8))}` };
 }
