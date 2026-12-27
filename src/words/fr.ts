@@ -15,11 +15,16 @@ export const fr: Words = {
   strike: "Supprimer cette entrée",
   closed: (many) => (many === 1 ? "1 tâche fermée" : `${many} tâches fermées`),
   dayChanged:
+    "Ce jour a changé entre-temps, ici ou sur un autre ordinateur. Il est sous ce que tu as écrit, tel qu'il est maintenant : choisis lequel reste",
+  leaveDay: "Laisser le jour tel quel",
+  putMine: "Mettre le mien à sa place",
+  dayGone:
     "Ce jour a changé entre-temps, ici ou sur un autre ordinateur. Copie ce que tu as écrit, puis annule et rouvre-le pour le voir tel qu'il est maintenant.",
   unread: "Impossible de lire cette page",
   notDone: "Impossible de le faire",
   lost,
   draftLost: "Le brouillon n'a pas pu être gardé. Envoie-le avant de partir",
+  dayDraftLost: "Le brouillon de ta correction n'a pas pu être gardé. Garde le jour avant de partir",
   reasons: {
     "too-big": "C'est trop long pour être gardé. Retires-en quelque chose",
     busy: "Autre chose est en train d'écrire ce document. Réessaie dans un instant",

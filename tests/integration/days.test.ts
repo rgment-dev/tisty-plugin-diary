@@ -182,7 +182,6 @@ test("a day left as it was closes with Escape or a press elsewhere, and one with
   await days.nth(1).locator(".words").press("Enter");
   await box.fill("Snow");
   await frame.locator("h1").click();
-  await days.nth(0).locator("[data-kind=words]").click();
   assert.equal(await box.inputValue(), "Snow");
   assert.equal(asked(mine, "docs.updateEntry").length, 0);
 });
@@ -555,7 +554,7 @@ test("a day removed while it is corrected keeps its box in its place until it is
   kept.change(TWO);
   await mine.ask(frame, "sheet.changed", turned);
   await why.waitFor();
-  assert.equal(await why.textContent(), en.dayChanged);
+  assert.equal(await why.textContent(), en.dayGone);
   assert.equal(await box.inputValue(), "Snow");
   assert.deepEqual(await days.locator(".number").allTextContents(), ["3", "2", "1"]);
   assert.equal(await days.nth(1).locator(".box").count(), 1);
@@ -618,7 +617,7 @@ test("with two entries on a day, the one open is never taken for the other", asy
     await mine.ask(frame, "sheet.changed", turned);
     if (typed) {
       await why.waitFor();
-      assert.equal(await why.textContent(), en.dayChanged);
+      assert.equal(await why.textContent(), en.dayGone);
       assert.equal(await box.inputValue(), typed);
       await keep.click();
       await eventually(() => box.isEditable(), "what was asked is over");
@@ -644,7 +643,7 @@ test("the place where the person writes stays when another day changes", async (
   assert.equal(await box.inputValue(), "SunX wind");
 });
 
-test("a second press on Keep or Cancel does nothing more, and nothing typed over a day is stored", async (t) => {
+test("a second press on Keep or Cancel does nothing more, and what was typed is not stored any more", async (t) => {
   const kept = month(DAYS);
   const { mine, frame, days, box, keep } = await sheet(t, {
     answers: {
@@ -664,7 +663,12 @@ test("a second press on Keep or Cancel does nothing more, and nothing typed over
     await box.waitFor({ state: "detached" });
   }
   assert.equal(asked(mine, "docs.updateEntry").length, 1);
-  assert.equal(asked(mine, "store.set").length, 0);
+  const keysOf = (method: "store.set" | "store.delete") =>
+    new Set(asked(mine, method).map(({ args }) => (args as { key: string }).key));
+  await eventually(
+    () => [...keysOf("store.set")].every((key) => keysOf("store.delete").has(key)),
+    "each draft is let go",
+  );
 });
 
 test("one press on another day closes the one left as it was and opens that one", async (t) => {

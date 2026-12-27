@@ -19,7 +19,11 @@ export interface Around {
   readonly closed: ReadonlyMap<string, readonly TaskCard[]>;
   readonly drawings: ReadonlyMap<string, Drawing>;
   /** The day being corrected, with the box to do it in. */
-  readonly editing: { readonly key: string; readonly box: HTMLElement } | null;
+  readonly editing: {
+    readonly key: string;
+    readonly box: HTMLElement;
+    readonly isChanged: boolean;
+  } | null;
 }
 
 // Where the day and its links are in the page, which moves when another day comes over it.
@@ -140,6 +144,7 @@ export const dayRow =
       row.classList.toggle("today", date === today);
       const isEditing = editing?.key === day.key;
       row.classList.toggle("editing", isEditing);
+      row.classList.toggle("changed", isEditing && editing.isChanged);
       row.classList.toggle("still", !writable);
       mayEdit = writable && !isEditing && isWhole(day);
       said.classList.toggle("may-edit", mayEdit);

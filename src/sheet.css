@@ -220,8 +220,8 @@ main {
   white-space: pre-wrap;
 }
 
-/* While a day is corrected its box says its words, and its notes stay under it. */
-.editing .words > :not([data-kind="note"]) {
+/* While a day is corrected its box says its words, and its notes stay under it. One that changed meanwhile is shown whole. */
+.editing:not(.changed) .words > :not([data-kind="note"]) {
   display: none;
 }
 
@@ -304,13 +304,13 @@ main {
   color: var(--tisty-ink);
 }
 
-.bar .keep,
-.bar .keep:hover {
+.bar :is(.keep, .mine),
+.bar :is(.keep, .mine):hover {
   background: var(--tisty-accent);
   color: var(--tisty-on-accent);
 }
 
-.bar .keep:disabled {
+.bar :is(.keep, .mine):disabled {
   opacity: 0.4;
   cursor: default;
 }

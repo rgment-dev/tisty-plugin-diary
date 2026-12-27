@@ -15,11 +15,16 @@ export const es: Words = {
   strike: "Borrar esta entrada",
   closed: (many) => (many === 1 ? "1 tarea cerrada" : `${many} tareas cerradas`),
   dayChanged:
+    "Este día cambió mientras tanto, aquí o en otro equipo. Debajo de lo que escribiste está como quedó: elige cuál se queda",
+  leaveDay: "Dejar el día como está",
+  putMine: "Poner lo mío en su lugar",
+  dayGone:
     "Este día cambió mientras tanto, aquí o en otro equipo. Copia lo que escribiste, cancela y ábrelo de nuevo para verlo como quedó.",
   unread: "No se pudo leer esta página",
   notDone: "No se pudo hacer",
   lost,
   draftLost: "No se pudo guardar el borrador. Envíalo antes de salir",
+  dayDraftLost: "No se pudo guardar el borrador de lo que corriges. Guarda el día antes de salir",
   reasons: {
     "too-big": "Es demasiado largo para guardarlo. Quita algo",
     busy: "Algo más está escribiendo este documento. Inténtalo de nuevo en un momento",

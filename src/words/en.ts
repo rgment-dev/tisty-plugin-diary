@@ -17,11 +17,16 @@ export const en = {
   strike: "Delete this entry",
   closed: (many: number) => (many === 1 ? "1 task closed" : `${many} tasks closed`),
   dayChanged:
+    "This day changed in the meantime, here or on another computer. It is under what you wrote, as it is now: choose which one stays",
+  leaveDay: "Leave the day as it is",
+  putMine: "Put mine in its place",
+  dayGone:
     "This day changed in the meantime, here or on another computer. Copy what you wrote, then cancel and open it again to see it as it is now.",
   unread: "This page could not be read",
   notDone: "It could not be done",
   lost,
   draftLost: "The draft could not be kept. Send it before you leave",
+  dayDraftLost: "What you are correcting could not be kept as a draft. Keep the day before you leave",
   // Where the words of Tisty would mislead here, or say nothing of what was written.
   reasons: {
     "too-big": "That is too long to keep. Take something out",

@@ -16,6 +16,10 @@ It is one of Tisty's official plugins, and comes with it, turned on.
 - Tisty asks you before anything is removed.
 - What you have not sent yet stays as a draft on this computer. It is not synced, and
   it is deleted if you remove the plugin.
+- A day you left half corrected is a draft too. It is offered again when you go back to
+  its month. If the day changed meanwhile, you see both and choose which one stays.
+- A sound or a video plays in the day, or shows as a card that opens it, depending on
+  your computer.
 - If you turn the plugin off, your days stay where they are.
 - It never connects to the internet and includes no libraries.
 
@@ -43,7 +47,8 @@ accept it. To see it in the app,
 | `src/sheet.ts` | The page: the place to write, and the days under it |
 | `src/index.ts`, `src/handlers/keep-capture.ts` | What arrives from the quick capture |
 | `src/handlers/days.ts` | The days, and the one being corrected |
-| `src/api/unsaved.ts` | The draft |
+| `src/api/unsaved.ts` | The draft of what is written today |
+| `src/api/corrections.ts` | The draft of each day being corrected |
 | `src/ui/` | What is drawn. It never calls Tisty. |
 | `src/api/` | The calls to Tisty |
 | `src/core/` | The plugin's own rules, with no screen and no Tisty |
