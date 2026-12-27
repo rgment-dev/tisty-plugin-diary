@@ -2,7 +2,7 @@
   "id": "diary",
   "name": "Diary",
   "version": "0.1.10",
-  "api": "1.1.0",
+  "api": "1.0.0",
   "description": "Shows your diary day by day, where you write, correct and stick short notes. To do that, it reads everything you wrote in it. Your days stay as Markdown on your computer. It never connects to the internet.",
   "categories": ["personal", "writing"],
   "keywords": ["journal", "day", "notes", "daily"],
