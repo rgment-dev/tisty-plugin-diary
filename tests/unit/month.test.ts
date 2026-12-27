@@ -71,8 +71,9 @@ test("the title is today in the month under way, and the one of the page in any 
   });
   assert.deepEqual(titleOf(page("Diciembre", "Diario 2026"), [], "es"), {
     over: "Diciembre 2026",
-    big: "sábado 26",
+    big: "Sábado 26",
   });
+  assert.equal(titleOf(page("Décembre", "Journal 2026"), [], "fr").big, "Samedi 26");
   assert.equal(titleOf(page("November", "Diary 2026"), [], "en").big, "November");
   assert.equal(titleOf(page("December", "Diary 2025"), [], "en").big, "December");
   // Its title is in another language than the one Tisty speaks now.

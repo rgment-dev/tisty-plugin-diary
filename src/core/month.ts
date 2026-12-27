@@ -137,5 +137,6 @@ export function titleOf(
     year === today.slice(0, 4) && big.toLowerCase() === monthOf(today, language).toLowerCase();
   if (!isNamed && !days.some(({ entry }) => entry.day?.startsWith(month))) return { over, big };
   const weekday = noon(today).toLocaleDateString(language, { weekday: "long" });
-  return { over, big: `${weekday} ${Number(today.slice(8))}` };
+  const first = weekday.charAt(0).toLocaleUpperCase(language);
+  return { over, big: `${first}${weekday.slice(1)} ${Number(today.slice(8))}` };
 }
