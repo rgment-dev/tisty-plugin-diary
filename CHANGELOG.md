@@ -13,5 +13,7 @@ each thing they would notice.
 - A note or an entry goes with its ×, once Tisty shows you what goes and you say yes.
 - What you are correcting and have not kept stays on this computer until you keep it or
   let it go.
+- The **Diary** mode of the quick capture can have a shortcut of its own, which you pick
+  in Settings.
 - It may ask for two more permissions, and works without them: to read your tasks, for the
   ones you finished each day, and to open the months you locked.
