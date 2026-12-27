@@ -12,9 +12,9 @@ import {
   withDay,
   wordsOf,
 } from "../../src/core/month.ts";
-import { entriesOf, said } from "../diary.ts";
+import { entriesOf, type Said, said } from "../diary.ts";
 
-const only = (...pieces: Parameters<typeof entriesOf>[0][string]) => {
+const only = (...pieces: readonly Said[]) => {
   const [day] = daysOf(entriesOf({ "2026-01-01": pieces }));
   assert.ok(day);
   return day;

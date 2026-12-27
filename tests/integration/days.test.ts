@@ -30,6 +30,11 @@ const task = (id: string, title: string, closedAt: string): TaskCard => ({
   tags: [],
 });
 const argsOf = (all: readonly { readonly args: unknown }[]) => all.map(({ args }) => args);
+/** A draft some window left in what the plugin keeps. */
+const left = (name: string, key: string, was: string, text: string): [string, unknown] => [
+  `day ${SHOWN} ${name}`,
+  { key, of: 1, was, text },
+];
 const storeIn = (store: Map<string, unknown>) => ({
   "store.set": ({ key, value }: { readonly key: string; readonly value: unknown }) => {
     store.set(key, value);
@@ -473,7 +478,7 @@ test("a draft that was kept as the page went is forgotten, and no box opens", as
     ["2026-01-01 0", "Hail", "Sun\n"],
     ["2026-01-02 0", "Rain", ""],
   ] as const) {
-    const store = new Map<string, unknown>([[`day ${SHOWN} ${key}`, { was, text }]]);
+    const store = new Map([left("gone", key, was, text)]);
     const { days, box } = await sheet(t, {
       answers: { ...month(TWO).answers, ...storeIn(store) },
     });
@@ -483,26 +488,168 @@ test("a draft that was kept as the page went is forgotten, and no box opens", as
   }
 });
 
-test("a day open and not touched follows what it says, and what is written over it then is kept", async (t) => {
+test("a day open and not touched closes when it says something else, and shows it", async (t) => {
   const kept = month(DAYS);
-  const { mine, frame, days, box, keep } = await sheet(t, {
+  const { mine, frame, days, box } = await sheet(t, { answers: kept.answers });
+  await days.nth(1).locator(".words").click();
+  assert.equal(await box.inputValue(), "Sun");
+  kept.change({ ...DAYS, "2026-01-01": [said.words("Hail")] });
+  await mine.ask(frame, "sheet.changed", turned);
+  await box.waitFor({ state: "detached" });
+  await eventually(
+    async () => (await days.nth(1).locator(".words").textContent()) === "Hail",
+    "the day shows its new words",
+  );
+  await days.nth(1).locator(".words").click();
+  assert.equal(await box.inputValue(), "Hail");
+});
+
+test("with two entries on a day, the one open is never taken for the other", async (t) => {
+  const twins = [
+    ["2026-01-02", [said.words("Morning")]],
+    ["2026-01-02", [said.words("Evening")]],
+    ["2026-01-01", [said.words("Sun")]],
+  ] as const;
+  for (const typed of [null, "Morning and more"]) {
+    const kept = month(twins);
+    const { mine, frame, days, box, keep, why } = await sheet(t, { answers: kept.answers });
+    await days.nth(0).locator(".words").click();
+    if (typed) await box.fill(typed);
+    kept.change(twins.slice(1));
+    await mine.ask(frame, "sheet.changed", turned);
+    if (typed) {
+      await why.waitFor();
+      assert.equal(await why.textContent(), en.dayChanged);
+      assert.equal(await box.inputValue(), typed);
+      await keep.click();
+      await eventually(() => box.isEditable(), "what was asked is over");
+      assert.equal(await box.inputValue(), typed);
+    } else await box.waitFor({ state: "detached" });
+    assert.equal(asked(mine, "docs.updateEntry").length, 0);
+  }
+});
+
+test("the place where the person writes stays when another day changes", async (t) => {
+  const kept = month(DAYS);
+  const { mine, frame, days, box } = await sheet(t, { answers: kept.answers });
+  await days.nth(1).locator(".words").click();
+  await box.fill("Sun and wind");
+  await box.evaluate((one) => (one as HTMLTextAreaElement).setSelectionRange(3, 7));
+  kept.change({ ...DAYS, "2026-01-02": [said.words("Rain"), said.signed("Done and dusted")] });
+  await mine.ask(frame, "sheet.changed", turned);
+  await eventually(
+    async () => (await days.nth(0).textContent())?.includes("dusted") === true,
+    "the other day shows its new words",
+  );
+  await box.page().keyboard.type("X");
+  assert.equal(await box.inputValue(), "SunX wind");
+});
+
+test("all that was left halfway is offered, one after another", async (t) => {
+  const store = new Map([
+    left("a", "2026-01-01 0", "Hail", "Sun"),
+    left("b", "2026-01-02 0", "Rain", "Rain and more"),
+    left("c", "2026-01-01 0", "Sun", "Sun and more"),
+  ]);
+  const { box } = await sheet(t, { answers: { ...month(TWO).answers, ...storeIn(store) } });
+  await box.waitFor();
+  assert.equal(await box.inputValue(), "Rain and more");
+  await box.press("Escape");
+  await eventually(async () => (await box.inputValue()) === "Sun and more", "the next is offered");
+  await box.press("Escape");
+  await box.waitFor({ state: "detached" });
+  await eventually(() => store.size === 0, "nothing is left once all were let go");
+});
+
+test("a day opened before its draft was read lets go of nothing, and is offered it once it closes", async (t) => {
+  let answer = () => {};
+  const read = new Promise<void>((done) => {
+    answer = done;
+  });
+  t.after(() => answer());
+  const store = new Map([left("a", "2026-01-01 0", "Sun", "Sun and more")]);
+  const kept = storeIn(store);
+  const { days, box } = await sheet(t, {
     answers: {
-      ...kept.answers,
-      "docs.updateEntry": ({ text }) => {
-        kept.change({ ...DAYS, "2026-01-01": [said.words(text)] });
-        return { id: SHOWN, print: kept.print() };
+      ...month(DAYS).answers,
+      ...kept,
+      "store.list": async () => {
+        await read;
+        return kept["store.list"]();
       },
     },
   });
   await days.nth(1).locator(".words").click();
   assert.equal(await box.inputValue(), "Sun");
-  kept.change({ ...DAYS, "2026-01-01": [said.words("Hail")] });
-  await mine.ask(frame, "sheet.changed", turned);
-  await eventually(async () => (await box.inputValue()) === "Hail", "the box follows the day");
-  await box.fill("Hail and wind");
+  await box.press("Escape");
+  answer();
+  await eventually(async () => (await box.count()) === 1, "the draft is offered");
+  assert.equal(await box.inputValue(), "Sun and more");
+  assert.equal(store.size, 1);
+});
+
+test("what two windows write over a day is kept apart", async (t) => {
+  const store = new Map<string, unknown>();
+  const answers = { ...month(DAYS).answers, ...storeIn(store) };
+  const [one, other] = [await sheet(t, { answers }), await sheet(t, { answers })];
+  for (const [{ days, box, mine, frame }, text] of [
+    [one, "Snow"],
+    [other, "Hail"],
+  ] as const) {
+    await days.nth(1).locator(".words").click();
+    await box.fill(text);
+    await mine.ask(frame, "ping", {});
+  }
+  assert.equal(store.size, 2);
+  await other.box.press("Escape");
+  await eventually(() => store.size === 1, "only what it wrote is let go");
+  assert.deepEqual(
+    [...store.values()].map((kept) => (kept as { text: string }).text),
+    ["Snow"],
+  );
+});
+
+test("what is typed over a day with no pause is kept all the same", async (t) => {
+  const store = new Map<string, unknown>();
+  const { days, box } = await sheet(t, {
+    answers: { ...month(DAYS).answers, ...storeIn(store) },
+  });
+  await days.nth(1).locator(".words").click();
+  const until = Date.now() + 2_600;
+  while (Date.now() < until && store.size === 0) await box.press("a");
+  assert.equal(store.size, 1);
+});
+
+test("a day that was written as its page changed closes its own box, and no other", async (t) => {
+  const kept = month(TWO);
+  const store = new Map<string, unknown>();
+  let answer = () => {};
+  const answered = new Promise<void>((done) => {
+    answer = done;
+  });
+  t.after(() => answer());
+  const { mine, frame, days, box, keep } = await sheet(t, {
+    answers: {
+      ...kept.answers,
+      ...storeIn(store),
+      "docs.updateEntry": async ({ text }) => {
+        kept.change({ ...TWO, "2026-01-01": [said.words(text)] });
+        await answered;
+        return { id: SHOWN, print: kept.print() };
+      },
+    },
+  });
+  await days.nth(1).locator(".words").click();
+  await box.fill("Snow");
+  store.set(...left("other", "2026-01-02 0", "Rain", "Rain and more"));
   await keep.click();
-  await box.waitFor({ state: "detached" });
-  assert.equal(asked(mine, "docs.updateEntry").length, 1);
+  await eventually(() => asked(mine, "docs.updateEntry").length === 1, "Tisty is asked");
+  await mine.ask(frame, "sheet.changed", turned);
+  await eventually(async () => (await box.inputValue()) === "Rain and more", "the other is offered");
+  answer();
+  await eventually(() => box.isEditable(), "the day was kept");
+  assert.equal(await box.inputValue(), "Rain and more");
+  await eventually(() => store.size === 1, "only its draft is left");
 });
 
 test("one press on another day closes the one left as it was and opens that one", async (t) => {

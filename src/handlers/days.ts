@@ -1,6 +1,6 @@
 import type { DocCard, SheetChangedArgs, TaskCard } from "tisty-api";
 import { Refused, saidOf } from "../../sdk/bridge.ts";
-import { type Correcting, type Corrections, correctionsOn } from "../api/corrections.ts";
+import { type Correcting, correctionsIn, type Touched } from "../api/corrections.ts";
 import { closedBetween, corrected, monthsOf, openLink, removed } from "../api/month.ts";
 import { following, type Month } from "../api/shown.ts";
 import {
@@ -74,6 +74,8 @@ interface Page {
 
 const TRIES = 2;
 
+const isTouched = (one: Correcting | null): one is Touched => one !== null && one.draft !== null;
+
 const isChanged = (why: unknown) => why instanceof Refused && why.why === "changed";
 
 /** The line of days under the place to write, with the day being corrected in it. */
@@ -88,10 +90,28 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     why: "",
     whyNotKept: "",
   };
-  let corrections: Corrections | undefined;
+  const corrections = correctionsIn(() => {
+    if (!page.editing) return;
+    page.whyNotKept = words().draftLost;
+    draw();
+  });
+  // Never offered here twice, though it could not be forgotten.
+  const offered = new Set<string>();
   let wasDark: boolean | undefined;
 
   const dayOf = (key: string): Day | undefined => page.month?.days.find((one) => one.key === key);
+  const countOf = ({ entry }: Day): number =>
+    page.month?.days.filter((one) => one.entry.day === entry.day).length ?? 0;
+  /** The day a box was opened on, for as long as it can be told that it is the same one. */
+  const target = (one: Correcting): Day | undefined => {
+    if (page.month?.id !== one.doc) return undefined;
+    const day = dayOf(one.key);
+    const isIt = day && isWhole(day) && wordsOf(day) === one.was && countOf(day) === one.of;
+    return isIt ? day : undefined;
+  };
+  /** Whether nothing goes with it: it is as it was opened, or its day says it already. */
+  const isSpent = (one: Correcting): boolean =>
+    one.text === one.was || (page.month?.id === one.doc && isSaid(dayOf(one.key), one.text));
   const ready = (): readonly Day[] | null => {
     const { month } = page;
     if (!month) return null;
@@ -107,7 +127,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
   const draw = () => {
     const { sheet, month, editing } = page;
     if (!sheet) return;
-    const day = editing ? dayOf(editing.key) : undefined;
+    const day = editing ? target(editing) : undefined;
     const isRefused = editing && day && correctionOf(day, editing.text).does === "refuse";
     const isGone = editing !== null && month !== null && !day;
     const isYear = page.months.length > 0 && month?.days.length === 0;
@@ -131,13 +151,9 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     show(now) {
       page.month = now;
       const { editing } = page;
-      if (!editing || editing.text !== editing.was) return draw();
-      // Nothing is written over it yet, so the box follows what the day says.
-      const day = dayOf(editing.key);
-      if (!day || !isWhole(day)) return close();
-      const was = wordsOf(day);
-      if (was === editing.was) draw();
-      else begin({ key: day.key, was, text: was });
+      // A box never changes inside: it stays with what was typed, or it closes.
+      if (editing && !target(editing) && isSpent(editing)) close(editing);
+      else draw();
     },
     tell(why) {
       page.why = why === null ? "" : (saidOf(why) ?? words().unread);
@@ -147,43 +163,56 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
 
   const begin = (one: Correcting) => {
     page.editing = one;
-    const day = dayOf(one.key);
-    page.whyNotKept = day && wordsOf(day) === one.was ? "" : words().dayChanged;
+    page.whyNotKept = "";
     screen.write(one.text);
     draw();
   };
-  const reopen = async () => {
-    if (!page.month) return;
-    const one = await corrections?.left().catch(() => undefined);
-    if (!one || page.editing || !page.sheet?.writable) return;
-    // It was kept, and the page went before it could forget it.
-    if (isSaid(dayOf(one.key), one.text)) await corrections?.drop(one.key);
-    else begin(one);
+  const offer = async () => {
+    const doc = page.month?.id;
+    if (doc === undefined) return;
+    for (const one of await corrections.left(doc).catch(() => [])) {
+      if (page.editing || page.month?.id !== doc || !page.sheet?.writable) return;
+      if (offered.has(one.draft)) continue;
+      if (isSpent(one)) {
+        await corrections.drop(one.draft);
+        continue;
+      }
+      offered.add(one.draft);
+      const mine = { ...one, draft: corrections.place(doc) };
+      begin(mine);
+      void corrections.move(one.draft, mine);
+      return;
+    }
   };
-  const close = () => {
+  /** The box on the screen, only if it is this one and says the same. */
+  const still = (one: Correcting | null): Correcting | null => {
     const { editing } = page;
-    if (!editing) return;
+    return editing && editing.box === one?.box && editing.text === one.text ? editing : null;
+  };
+  /** Closes this box, unless another one took its place meanwhile. */
+  const close = (one: Correcting | null) => {
+    const mine = still(one);
+    if (!mine) return;
     page.editing = null;
     page.whyNotKept = "";
     draw();
-    void corrections?.drop(editing.key).then(reopen);
+    if (!isTouched(mine)) return void offer();
+    offered.add(mine.draft);
+    void corrections.drop(mine.draft).then(offer);
   };
 
-  const askedFor = async () => {
-    const { editing, month: now } = page;
-    if (!editing || !now) return;
-    const day = dayOf(editing.key);
-    if (!day || wordsOf(day) !== editing.was) {
-      page.whyNotKept = words().dayChanged;
-      return;
-    }
-    const next = correctionOf(day, editing.text);
+  const keepIt = async (one: Correcting | null) => {
+    const { month: now } = page;
+    if (!one || !still(one) || !now) return;
+    const day = target(one);
+    if (!day) return isSpent(one) ? close(one) : undefined;
+    const next = correctionOf(day, one.text);
     if (next.does === "refuse") return;
-    if (next.does === "nothing") return close();
+    if (next.does === "nothing") return close(one);
     const at = { id: now.id, print: now.print, entry: next.entry };
     if (next.does === "write") await corrected(at, next.text);
     else if ((await removed(at)).answer !== "done") return;
-    close();
+    close(one);
     await month.look(now.id);
   };
   // What moved elsewhere in the page is no reason to say no: it is read again, and asked once more.
@@ -218,11 +247,6 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
   };
   const look = async (id: string) => {
     const isNew = page.month?.id !== id;
-    corrections ??= correctionsOn(id, (why) => {
-      if (why === null || !page.editing) return;
-      page.whyNotKept = words().draftLost;
-      draw();
-    });
     const reading = month.look(id);
     if (page.sheet?.pageOfTitle === null)
       void monthsOf(id).then(
@@ -233,7 +257,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
         () => undefined,
       );
     await reading;
-    await Promise.all([readClosed().catch(() => undefined), isNew && reopen()]);
+    await Promise.all([readClosed().catch(() => undefined), isNew && offer()]);
   };
 
   return {
@@ -248,29 +272,37 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       wasDark = isDark;
     },
     edit(day) {
-      const { editing } = page;
-      if (page.isBusy || (editing && editing.text !== editing.was)) return false;
+      const { editing, month: now } = page;
+      if (page.isBusy || !now || (editing && editing.text !== editing.was)) return false;
+      close(editing);
       const was = wordsOf(day);
-      begin({ key: day.key, was, text: was });
+      begin({ box: Symbol(day.key), doc: now.id, key: day.key, of: countOf(day), was, text: was, draft: null });
       return true;
     },
     typed(text) {
       if (!page.editing) return;
-      page.editing = { ...page.editing, text };
+      const draft = page.editing.draft ?? corrections.place(page.editing.doc);
+      const now = { ...page.editing, text, draft };
+      page.editing = now;
       page.whyNotKept = "";
-      corrections?.soon(page.editing);
+      corrections.soon(now);
       draw();
     },
-    keep: () =>
-      void once(askedFor, (why) => {
-        page.whyNotKept = saidOf(why, words().dayReasons) ?? words().lost;
-      }),
+    keep() {
+      const one = page.editing;
+      void once(
+        () => keepIt(one),
+        (why) => {
+          if (still(one)) page.whyNotKept = saidOf(why, words().dayReasons) ?? words().lost;
+        },
+      );
+    },
     cancel() {
-      if (!page.isBusy) close();
+      if (!page.isBusy) close(page.editing);
     },
     leaveAlone() {
       const { editing } = page;
-      if (editing && !page.isBusy && editing.text === editing.was) close();
+      if (editing && !page.isBusy && editing.text === editing.was) close(editing);
     },
     remove(key, nth) {
       const was = dayOf(key)?.entry.pieces[nth];
@@ -292,6 +324,14 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       );
     },
     openLink: (link, print) => page.month && openLink(page.month.id, print, link),
-    leave: async () => corrections?.now(),
+    leave() {
+      const { editing } = page;
+      if (!isTouched(editing)) return corrections.now();
+      // In a new place: another window may have found it where it was, and be letting it go there.
+      const mine = { ...editing, draft: corrections.place(editing.doc) };
+      offered.add(editing.draft);
+      page.editing = mine;
+      return corrections.move(editing.draft, mine);
+    },
   };
 }

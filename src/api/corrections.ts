@@ -1,71 +1,126 @@
 import { call } from "../../sdk/bridge.ts";
 
 const PAUSE_MS = 700;
+// Typing with no pause is kept all the same, as Tisty keeps a document.
+const MOST_MS = 2_000;
 const START = "day ";
 
-/** A day being corrected and not kept yet. */
+/** A box open on a day of a page. */
 export interface Correcting {
-  /** The day, as the page names it. */
+  /** The page it was opened on. */
+  readonly doc: string;
+  /** The day, as that page names it. */
   readonly key: string;
+  /** How many entries its date had: with another number, the same name may be of another entry. */
+  readonly of: number;
   /** What it said when the person opened it. */
   readonly was: string;
   readonly text: string;
+  /** Tells this box from any other, whatever is typed in it. */
+  readonly box: symbol;
+  /** Where its draft is kept, or null until something is typed. No other box writes there. */
+  readonly draft: string | null;
+}
+
+/** One with a draft of its own. */
+export interface Touched extends Correcting {
+  readonly draft: string;
 }
 
 export interface Corrections {
-  /** The one the person left halfway on this page, whether its day is still there or not. */
-  left(): Promise<Correcting | undefined>;
+  /** All that was left halfway on this page, whether its day is still there or not. */
+  left(doc: string): Promise<Touched[]>;
+  /** A place of its own for the draft of a box. */
+  place(doc: string): string;
   /** Keeps it after a pause in the typing. */
-  soon(one: Correcting): void;
+  soon(one: Touched): void;
   /** Keeps now what was waiting for that pause. */
   now(): Promise<void>;
-  drop(key: string): Promise<void>;
+  /** Moves a draft found in the store to the box that shows it. */
+  move(found: string, mine: Touched): Promise<void>;
+  drop(draft: string): Promise<void>;
 }
 
-const asCorrecting = (key: string, kept: unknown): Correcting | undefined => {
-  const { was, text } = (kept ?? {}) as Partial<Record<string, unknown>>;
-  return typeof was === "string" && typeof text === "string" ? { key, was, text } : undefined;
-};
+function asTouched(doc: string, draft: string, kept: unknown): Touched | undefined {
+  const { key, of, was, text } = (kept ?? {}) as Partial<Record<string, unknown>>;
+  if (typeof key !== "string" || typeof of !== "number") return undefined;
+  if (typeof was !== "string" || typeof text !== "string") return undefined;
+  return { box: Symbol(draft), doc, key, of, was, text, draft };
+}
 
-/** What is written over the days of a page and not kept yet, on this computer alone. */
-export function correctionsOn(page: string, tell: (why: unknown) => void): Corrections {
-  const start = `${START}${page} `;
-  let waiting: Correcting | undefined;
+const keep = ({ draft, key, of, was, text }: Touched) =>
+  call("store.set", { key: draft, value: { key, of, was, text } });
+// What stays is offered again the next time, which loses nothing.
+const forget = (draft: string) =>
+  call("store.delete", { key: draft }).then(
+    () => undefined,
+    () => undefined,
+  );
+
+/** What is written over the days and not kept yet, on this computer alone. */
+export function correctionsIn(notKept: () => void): Corrections {
+  let waiting: Touched | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let last: Promise<void> = Promise.resolve();
-  // One at a time, or one that ends late would bring back older words.
-  const inTurn = (work: () => Promise<unknown>) => {
-    last = last.then(work).then(() => tell(null), tell);
-    return last;
+  let capped: ReturnType<typeof setTimeout> | undefined;
+  let last: Promise<unknown> = Promise.resolve();
+  // One at a time, or one that ends late would bring back older words. What is forgotten makes none
+  // of them wait, since the page may be about to go.
+  const inTurn = (one: Touched): Promise<boolean> => {
+    const kept = last
+      .then(() => keep(one))
+      .then(
+        () => true,
+        () => {
+          notKept();
+          return false;
+        },
+      );
+    last = kept;
+    return kept;
   };
-  const now = () => {
+  const still = () => {
     clearTimeout(timer);
+    clearTimeout(capped);
+    capped = undefined;
+  };
+  const letGo = (draft: string) => {
+    if (waiting?.draft !== draft) return;
+    still();
+    waiting = undefined;
+  };
+  const now = async () => {
+    still();
     const one = waiting;
     waiting = undefined;
-    if (!one) return last;
-    const { key, was, text } = one;
-    return inTurn(() => call("store.set", { key: start + key, value: { was, text } }));
+    await (one ? inTurn(one) : last);
   };
   return {
-    async left() {
+    async left(doc) {
       await last;
+      const start = `${START}${doc} `;
       const { items } = await call("store.list", {});
-      const key = items.find((one) => one.startsWith(start));
-      if (key === undefined) return undefined;
-      return asCorrecting(key.slice(start.length), (await call("store.get", { key })).value);
+      const all: Touched[] = [];
+      for (const draft of items.filter((one) => one.startsWith(start))) {
+        const one = asTouched(doc, draft, (await call("store.get", { key: draft })).value);
+        if (one) all.push(one);
+      }
+      return all;
     },
+    place: (doc) => `${START}${doc} ${crypto.getRandomValues(new Uint32Array(2)).join("-")}`,
     soon(one) {
       waiting = one;
       clearTimeout(timer);
       timer = setTimeout(() => void now(), PAUSE_MS);
+      capped ??= setTimeout(() => void now(), MOST_MS);
     },
     now,
-    drop(key) {
-      if (waiting?.key === key) {
-        clearTimeout(timer);
-        waiting = undefined;
-      }
-      return inTurn(() => call("store.delete", { key: start + key }));
+    async move(found, mine) {
+      letGo(found);
+      if (await inTurn(mine)) await forget(found);
+    },
+    drop(draft) {
+      letGo(draft);
+      return last.then(() => forget(draft));
     },
   };
 }

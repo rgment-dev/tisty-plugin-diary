@@ -13,11 +13,17 @@ export const PRINT = "0".repeat(64);
 const piece = (kind: DocPiece["kind"], text: string, more: Partial<DocPiece> = {}) =>
   ({ kind, text: { text, cut: false }, at: null, via: null, ...more }) as const;
 
-type Said = Omit<DocPiece, "entry">;
+export type Said = Omit<DocPiece, "entry">;
+type ByDate = Readonly<Record<string, readonly Said[]>>;
+type InAList = readonly (readonly [string, readonly Said[]])[];
+/** By their date, or in a list when a date has more than one. */
+type Days = ByDate | InAList;
+
+const isList = (days: Days): days is InAList => Array.isArray(days);
 
 /** The entries of a page, named as Tisty names them. */
-export const entriesOf = (days: Readonly<Record<string, readonly Said[]>>): DocEntry[] =>
-  Object.entries(days).map(([day, pieces], nth) => ({
+export const entriesOf = (days: Days): DocEntry[] =>
+  (isList(days) ? days : Object.entries(days)).map(([day, pieces], nth) => ({
     entry: String(nth),
     day,
     heading: day,
@@ -32,11 +38,11 @@ export const said = {
 };
 
 /** A month as Tisty would keep it, which reads, draws, corrects and takes out. */
-export function month(first: Readonly<Record<string, readonly Said[]>>) {
+export function month(first: Days) {
   let entries = entriesOf(first);
   let turn = 0;
   const print = () => String(turn).padStart(64, "0");
-  const change = (next: Readonly<Record<string, readonly Said[]>>) => {
+  const change = (next: Days) => {
     entries = entriesOf(next);
     turn += 1;
   };
