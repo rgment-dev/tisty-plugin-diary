@@ -76,10 +76,10 @@ test("the photos out of sight come once those on the screen are in, the nearest 
   // One that fails gives its place to the next as well.
   await answer(from, true);
   await eventually(() => wanted.length === from + AT_ONCE + 1, "the next comes");
-  while (waiting.size > 0) {
+  while (wanted.length < 2 * MANY || waiting.size > 0) {
+    await eventually(() => waiting.size > 0, "more come");
     assert.ok(waiting.size <= AT_ONCE);
     for (const nth of [...waiting.keys()]) await answer(nth);
-    await frame.waitForTimeout(100);
   }
   assert.equal(new Set(wanted).size, 2 * MANY);
   assert.equal(wanted.length, 2 * MANY);
