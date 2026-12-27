@@ -59,7 +59,8 @@
         "title": "Diary",
         "icon": "leaf",
         "hint": "What happened today?",
-        "to": "today's page of your diary"
+        "to": "today's page of your diary",
+        "shortcut": true
       }
     ]
   }

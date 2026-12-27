@@ -1,10 +1,21 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { refuses, tisty } from "../../sdk/simulated.mjs";
 import { wordsIn } from "../../src/words/index.ts";
 import { asked, reasonOf, saidOf, written } from "../diary.ts";
 
+type Mode = { id: string; shortcut?: boolean };
+
 const captured = { capture: "day", text: "Llovió" };
+
+test("the person may pick a shortcut that opens its mode", () => {
+  const { contributes } = JSON.parse(readFileSync("package/manifest.json", "utf8"));
+
+  const modes = contributes.captures.map(({ id, shortcut }: Mode) => ({ id, shortcut }));
+
+  assert.deepEqual(modes, [{ id: "day", shortcut: true }]);
+});
 
 test("what was captured is added to today", async (t) => {
   const mine = await tisty(t, { answers: { "docs.addEntry": written() } });
