@@ -6,6 +6,7 @@ import {
   daysOf,
   isWhole,
   lateFor,
+  monthIn,
   newestFirst,
   sameIn,
   saysOf,
@@ -125,6 +126,7 @@ test("the months of a year go by their name, in any language and with what was a
     ["Diciembre", "Août 2026", "Mi abril: Lisboa", "Mars", "January", "2"],
   );
   assert.deepEqual(newestFirst([]), []);
+  assert.deepEqual(named.map(monthIn), [3, 12, 0, 1, 8, 4]);
 });
 
 test("a task is late for its day only when it was done on another one", () => {

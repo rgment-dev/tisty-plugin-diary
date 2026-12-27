@@ -9,6 +9,7 @@ import {
   type Drawing,
   isSaid,
   isWhole,
+  monthIn,
   sameIn,
   withDay,
   wordsOf,
@@ -102,7 +103,8 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     whyNotKept: "",
   };
   let wasDark: boolean | undefined;
-  let counting = 0;
+  let isCounting = false;
+  let countsAgain = false;
 
   const dayOf = (key: string): Day | undefined => page.month?.days.find((one) => one.key === key);
   const countOf = ({ entry }: Day): number =>
@@ -218,12 +220,19 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     const dates = page.month?.days.flatMap(({ entry }) => entry.day ?? []).sort() ?? [];
     const [from, to] = [dates[0], dates.at(-1)];
     if (!readsTasks || !from || !to) return;
-    counting += 1;
-    const mine = counting;
-    const closed = await closedBetween(from, to);
-    if (mine !== counting) return;
-    page.closed = closed;
+    page.closed = await closedBetween(from, to);
     draw();
+  };
+  /** One reading at a time: whatever comes while it lasts is read once after it. */
+  const recount = async () => {
+    countsAgain = true;
+    if (isCounting) return;
+    isCounting = true;
+    while (countsAgain) {
+      countsAgain = false;
+      await readClosed().catch(() => undefined);
+    }
+    isCounting = false;
   };
   const look = async (id: string) => {
     const reading = month.look(id);
@@ -234,12 +243,12 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
           page.months = months;
           draw();
           const [newest] = months;
-          if (newest) openPage(newest.id);
+          if (newest && monthIn(newest)) openPage(newest.id);
         },
         () => undefined,
       );
     await reading;
-    await readClosed().catch(() => undefined);
+    await recount();
   };
 
   return {
@@ -305,6 +314,6 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       );
     },
     openLink: (link, print) => page.month && openLink(page.month.id, print, link),
-    recount: () => void readClosed().catch(() => undefined),
+    recount: () => void recount(),
   };
 }

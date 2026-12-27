@@ -103,14 +103,15 @@ const NAMED = new Map(
   ),
 );
 
-/** The months of a year, the newest first. Each keeps the name of the language it was begun in, and what the person added. */
-export function newestFirst(months: readonly DocCard[]): DocCard[] {
-  const place = ({ title }: DocCard) => {
-    const said = (title ?? "").toLowerCase().split(/[^\p{L}]+/u);
-    return NAMED.get(said.find((word) => NAMED.has(word)) ?? "") ?? 0;
-  };
-  return months.toSorted((one, other) => place(other) - place(one));
+/** Which month a page is, or 0 for one that is none. It keeps the name of the language it was begun in, and what the person added. */
+export function monthIn({ title }: DocCard): number {
+  const said = (title ?? "").toLowerCase().split(/[^\p{L}]+/u);
+  return NAMED.get(said.find((word) => NAMED.has(word)) ?? "") ?? 0;
 }
+
+/** The pages of a year, its newest month first. */
+export const newestFirst = (pages: readonly DocCard[]): DocCard[] =>
+  pages.toSorted((one, other) => monthIn(other) - monthIn(one));
 
 /** The day a task was for, when it was done on another one. */
 export function lateFor({ day, closedAt }: TaskCard): string | null {

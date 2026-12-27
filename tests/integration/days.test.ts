@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { TaskCard } from "tisty-api";
 import { lookIn, refuses } from "../../sdk/simulated.mjs";
 import { en } from "../../src/words/en.ts";
+import { es } from "../../src/words/es.ts";
 import { type Answers, asked, cardOf, eventually, month, on, SHOWN, said, saidOf, sheet, taskOf } from "../diary.ts";
 
 const DAYS = {
@@ -353,6 +354,14 @@ test("a year opens its newest month, and shows them all where it may not", async
   assert.deepEqual(await months.allTextContents(), ["Diciembre", "November"]);
   assert.equal(await kept.over.isHidden(), true);
 
+  const none = await sheet(t, {
+    answers: { "docs.list": { items: [cardOf("notes", "Notes")], next: null } },
+  });
+  await none.frame.locator(".month").waitFor();
+  assert.equal(asked(none.mine, "ui.open").length, 0);
+  await none.frame.locator(".month").click();
+  await eventually(() => asked(none.mine, "ui.open").length === 1, "it opens with a press");
+
   const denied = await sheet(t, { answers: { "docs.list": refuses("denied") } });
   await denied.frame.locator(".empty").waitFor();
   assert.equal(asked(denied.mine, "ui.open").length, 0);
@@ -406,27 +415,48 @@ test("a task done while the page is open is shown at once, and nothing else asks
   assert.equal(asked(without.mine, "tasks.list").length, 0);
 });
 
-test("the last reading of the tasks is the one shown, though an earlier one answers after it", async (t) => {
-  const { promise, resolve } = Promise.withResolvers<{ items: TaskCard[]; next: null }>();
+test("whatever is done while the tasks are read is read once after it, and a refusal keeps what is shown", async (t) => {
+  const first = Promise.withResolvers<{ items: TaskCard[]; next: null }>();
+  const cooked = (many: number) => ({
+    items: Array.from({ length: many }, (_, nth) => taskOf(`${nth}`, "Cook", noonOf(1))),
+    next: null,
+  });
   let turn = 0;
-  const { mine, frame, days } = await sheet(t, {
+  const { mine, frame, days, over } = await sheet(t, {
     answers: {
       ...month(DAYS).answers,
       "tasks.list": () => {
         turn += 1;
-        if (turn === 1) return promise;
-        const items = ["a", "b"].map((id) => taskOf(id, "Cook", noonOf(1)));
-        return { items, next: null };
+        if (turn === 1) return first.promise;
+        return turn === 2 ? cooked(2) : refuses("failed")();
       },
     },
   });
-  await eventually(() => turn === 1, "they are asked for");
-  await mine.ask(frame, "events.changed", { kind: "tasks", items: [], more: true });
+  const change = () =>
+    mine.ask(frame, "events.changed", { kind: "tasks", items: [], more: true });
   const count = days.nth(1).locator("summary");
-  await count.waitFor();
-  resolve({ items: [taskOf("a", "Cook", noonOf(1))], next: null });
-  await frame.waitForTimeout(200);
+  await eventually(() => turn === 1, "they are asked for");
+  for (let left = 5; left > 0; left -= 1) await change();
+  assert.equal(turn, 1);
+  first.resolve(cooked(1));
+  await eventually(async () => (await count.textContent()) === "2 tasks closed", "they are shown");
+  assert.equal(turn, 2);
+
+  await change();
+  await eventually(() => turn === 3, "they are asked for again");
   assert.equal(await count.textContent(), "2 tasks closed");
+  assert.equal(await over.isHidden(), true);
+});
+
+test("a note says its date and its button in the language Tisty speaks now", async (t) => {
+  const { mine, frame, days } = await sheet(t, { answers: month(DAYS).answers });
+  const paper = days.nth(0).locator("blockquote");
+  const off = paper.locator(".off");
+  await off.waitFor({ state: "attached" });
+  const before = await paper.getAttribute("data-said");
+  await mine.ask(frame, "look.changed", lookIn("es"));
+  await eventually(async () => (await off.getAttribute("title")) === es.unstick, "it is in Spanish");
+  assert.notEqual(await paper.getAttribute("data-said"), before);
 });
 
 test("a day that cannot be emptied at once says why, and asks Tisty for nothing", async (t) => {

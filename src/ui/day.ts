@@ -81,6 +81,7 @@ export const dayRow =
     let day = first;
     let drawing: Drawing | undefined;
     let written: string | undefined;
+    let spoken = "";
     let mayEdit = false;
 
     const dress = (words: Words, language: string) => {
@@ -146,11 +147,12 @@ export const dayRow =
       const next = drawings.get(day.key);
       const says = saysOf(day);
       // Put in again, the same HTML would stop what is playing and load its photos once more.
-      const isSame = says === written && looksAlike(drawing, next);
+      const isSame = says === written && language === spoken && looksAlike(drawing, next);
       if (isSame && next && next !== drawing) renumber(said, next.html);
       drawing = next;
       if (!isSame) {
         written = says;
+        spoken = language;
         if (next) said.innerHTML = next.html;
         else
           said.replaceChildren(
