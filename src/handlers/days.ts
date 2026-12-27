@@ -29,7 +29,6 @@ export interface Now {
   readonly drawings: ReadonlyMap<string, Drawing>;
   /** The day being corrected. */
   readonly editing: string | null;
-  readonly mayKeep: boolean;
   /** Whether a day is on its way to Tisty, so nothing is written over what was sent. */
   readonly isBusy: boolean;
   readonly why: string;
@@ -135,7 +134,6 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     const { sheet, month, editing } = page;
     if (!sheet) return;
     const day = editing ? target(editing) : undefined;
-    const isRefused = editing && day && correctionOf(day, editing.text).does === "refuse";
     const isGone = editing !== null && month !== null && !day;
     const isYear = page.months.length > 0 && month?.days.length === 0;
     const days = ready();
@@ -147,13 +145,9 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       closed: page.closed,
       drawings: month?.drawings ?? new Map(),
       editing: editing?.key ?? null,
-      mayKeep: !page.isBusy && !isRefused,
       isBusy: page.isBusy,
       why: page.why,
-      whyNotKept:
-        page.whyNotKept ||
-        (isGone ? words().dayChanged : "") ||
-        (isRefused ? words().notEmptied : ""),
+      whyNotKept: page.whyNotKept || (isGone ? words().dayChanged : ""),
     });
   };
 
@@ -185,11 +179,10 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     const day = target(one);
     if (!day) return isSpent(one) ? close(one) : undefined;
     const next = correctionOf(day, one.text);
-    if (next.does === "refuse") return;
     if (next.does === "nothing") return close(one);
     const at = { id: now.id, print: now.print, entry: next.entry };
     if (next.does === "write") await corrected(at, next.text);
-    else if ((await removed(at)).answer !== "done") return;
+    else if ((await removed(at, next.keepNotes)).answer !== "done") return;
     close(one);
     await month.look(now.id);
   };

@@ -7,6 +7,7 @@ export interface Said {
   readonly uid: number;
   readonly day: string;
   readonly words: string;
+  readonly note?: string;
 }
 
 /** How the next correction ends: "timeout" is one that was written though its answer never came. */
@@ -17,6 +18,7 @@ interface Asked {
   readonly print: string;
   readonly entry: string;
   readonly text: string;
+  readonly keepNotes?: boolean;
   readonly entries?: readonly string[];
 }
 
@@ -77,26 +79,37 @@ export class World {
   }
 
   #entries(id: string) {
-    return (this.docs.get(id) ?? []).map(({ uid, day, words }, nth) => ({
+    return (this.docs.get(id) ?? []).map(({ uid, day, words, note }, nth) => ({
       uid,
       entry: String(nth),
       day,
       heading: day,
       level: 2,
       pieces: [
-        { entry: `${nth}.0`, kind: "words", text: { text: words, cut: false }, at: null, via: null },
-      ],
+        ...(words ? [{ kind: "words", text: words }] : []),
+        ...(note ? [{ kind: "note", text: note }] : []),
+      ].map(({ kind, text }, at) => ({
+        entry: `${nth}.${at}`,
+        kind,
+        text: { text, cut: false },
+        at: null,
+        via: null,
+      })),
     }));
   }
 
-  #write({ id, print, entry, text }: Asked, outcome: Outcome): unknown {
+  #write({ id, print, entry, text, keepNotes }: Asked, outcome: Outcome): unknown {
     if (print !== this.print(id)) return new No("changed");
     if (outcome === "denied") return new No("denied");
     const now = this.docs.get(id) ?? [];
     const hit = now[Number(entry)];
     if (!hit) return new No("changed");
     this.written(id, hit, text ?? "");
-    const others = (one: Said) => (one === hit ? (text ? [{ ...one, words: text }] : []) : [one]);
+    // As Tisty: to keep the notes there must be some, and words to take out.
+    if (keepNotes && !(hit.note && hit.words)) return new No("denied");
+    const isLeft = Boolean(text) || keepNotes;
+    const others = (one: Said) =>
+      one === hit ? (isLeft ? [{ ...one, words: text ?? "" }] : []) : [one];
     this.change(id, now.flatMap(others));
     if (outcome === "timeout") return new No("timeout");
     return { answer: "done", id, print: this.print(id) };

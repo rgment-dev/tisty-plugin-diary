@@ -368,30 +368,25 @@ test("a year opens its newest month, and shows them all where it may not", async
 });
 
 const noonOf = (day: number) => new Date(2026, 0, day, 12).toISOString();
-/** The tasks done, each on the day Tisty counts it on, asked for as Tisty is. */
-const closedOn =
-  (all: readonly (readonly [string, TaskCard])[]) =>
-  ({ from = "", to = "" }: { readonly from?: string; readonly to?: string }) => ({
-    items: all.filter(([day]) => day >= from && day <= to).map(([, one]) => one),
-    next: null,
-  });
-
-test("a turn done late is on the day it was for, and any other late task on the day it was done", async (t) => {
-  const { days } = await sheet(t, {
+test("a task is on the day Tisty counts it on, whatever day it was done", async (t) => {
+  const { mine, days } = await sheet(t, {
     answers: {
       ...month(DAYS).answers,
-      "tasks.list": closedOn([
-        ["2026-01-01", taskOf("a", "Water", noonOf(2), "2026-01-01")],
-        ["2026-01-02", taskOf("b", "Water", noonOf(2), "2026-01-02")],
-        ["2026-01-02", taskOf("c", "Cook", noonOf(2), "2026-01-01")],
-        ["2026-01-02", taskOf("d", "Call", noonOf(2), "2025-12-30")],
-      ]),
+      "tasks.list": () => ({
+        items: [
+          taskOf("a", "Water", noonOf(2), "2026-01-01"),
+          taskOf("b", "Water", noonOf(2)),
+          taskOf("c", "Cook", noonOf(2)),
+        ],
+        next: null,
+      }),
     },
   });
   const said = (nth: number) => days.nth(nth).locator("summary").textContent();
   await days.nth(1).locator("summary").waitFor();
   assert.equal(await said(1), "1 task closed");
-  assert.equal(await said(0), "3 tasks closed");
+  assert.equal(await said(0), "2 tasks closed");
+  assert.equal(asked(mine, "tasks.list").length, 1);
 });
 
 test("a task done while the page is open is shown at once, and nothing else asks for them again", async (t) => {
@@ -459,18 +454,78 @@ test("a note says its date and its button in the language Tisty speaks now", asy
   assert.notEqual(await paper.getAttribute("data-said"), before);
 });
 
-test("a day that cannot be emptied at once says why, and asks Tisty for nothing", async (t) => {
-  const { mine, days, box, keep, why } = await sheet(t, { answers: month(DAYS).answers });
+test("a day with a note is emptied of all its words at once, and its note stays", async (t) => {
+  const kept = month(DAYS);
+  let answer: "done" | "declined" = "declined";
+  const { mine, days, box, keep } = await sheet(t, {
+    answers: {
+      ...kept.answers,
+      "docs.deleteEntry": () => {
+        if (answer === "done") kept.change({ ...DAYS, "2026-01-02": [said.note("Bread")] });
+        return { answer, print: kept.print() };
+      },
+    },
+  });
   await days.nth(0).locator("[data-kind=words]").click();
   await box.fill("");
+  await keep.click();
+  await eventually(() => asked(mine, "docs.deleteEntry").length === 1, "Tisty is asked");
+  await eventually(async () => !(await keep.isDisabled()), "it can be asked for again");
+  assert.equal(await box.inputValue(), "");
+  answer = "done";
+  await keep.click();
+  await box.waitFor({ state: "detached" });
+  assert.equal(await days.nth(0).locator("[data-kind=words], [data-kind=signed]").count(), 0);
+  assert.equal(await days.nth(0).locator("[data-kind=note]").count(), 1);
+  assert.deepEqual(asked(mine, "docs.deleteEntry")[1]?.args, {
+    id: SHOWN,
+    print: "0".repeat(64),
+    entry: "0",
+    keepNotes: true,
+  });
+  assert.equal(asked(mine, "docs.updateEntry").length, 0);
+});
+
+test("a day with a note that cannot be emptied says why, and keeps its box", async (t) => {
+  const { days, box, keep, why } = await sheet(t, {
+    answers: { ...month(DAYS).answers, "docs.deleteEntry": refuses("denied") },
+  });
+  await days.nth(0).locator("[data-kind=words]").click();
+  await box.fill("");
+  await keep.click();
   await why.waitFor();
-  assert.equal(await why.textContent(), en.notEmptied);
-  assert.equal(await keep.isDisabled(), true);
-  await box.fill("Snow");
-  await why.waitFor({ state: "hidden" });
-  assert.equal(await keep.isDisabled(), false);
-  for (const method of ["docs.updateEntry", "docs.deleteEntry"] as const)
-    assert.equal(asked(mine, method).length, 0);
+  assert.equal(await why.textContent(), saidOf("denied"));
+  assert.equal(await days.nth(0).locator("[data-kind=note]").count(), 1);
+});
+
+test("a sound plays, and a card of a file opens, with no box in between", async (t) => {
+  const kept = month(DAYS);
+  const html = `<section data-entry="1.0"><p><span class="media is-audio"><span class="media-name">Bark</span><audio controls src="/diary/@media/a1"></audio></span></p><a class="doc-card is-file" data-link="9" role="link" tabindex="0"><span class="card-name">plan.pdf</span></a><p><img src="/diary/@media/b2" alt="Lake" loading="lazy" decoding="async" width="30" height="40"></p></section>`;
+  const { mine, days, box } = await sheet(t, {
+    answers: {
+      ...kept.answers,
+      "docs.draw": (args) => ({
+        items: kept.answers["docs.draw"](args).items.map((one) =>
+          one.entry === "1" ? { ...one, html } : one,
+        ),
+        next: null,
+      }),
+    },
+  });
+  const day = days.nth(1);
+  await day.locator("audio").click();
+  await day.getByText("Bark").click();
+  assert.equal(await box.count(), 0);
+  const card = day.getByRole("link", { name: "plan.pdf" });
+  await card.click();
+  await eventually(() => asked(mine, "docs.openLink").length === 1, "the file is opened");
+  assert.equal((asked(mine, "docs.openLink")[0]?.args as { link: number }).link, 9);
+  assert.equal(await box.count(), 0);
+  // As Tisty wrote them, since it brings each photo when it is near.
+  const image = await day.locator("img").evaluate((one) => one.outerHTML);
+  assert.ok(html.includes(image), image);
+  await day.locator("img").click();
+  assert.equal(await box.count(), 1);
 });
 
 test("when the light goes the days are drawn again, and the words follow the language", async (t) => {

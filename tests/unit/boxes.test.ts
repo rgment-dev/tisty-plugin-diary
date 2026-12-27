@@ -50,12 +50,12 @@ before(async () => {
 async function brokenBy(steps: readonly Step[]): Promise<string | undefined> {
   const world = new World();
   world.change(JANUARY, [
-    { uid: 1, day: "2026-01-02", words: "Rain" },
+    { uid: 1, day: "2026-01-02", words: "Rain", note: "Bread" },
     { uid: 2, day: "2026-01-02", words: "Wind" },
     { uid: 3, day: "2026-01-01", words: "Sun" },
   ]);
   world.change(FEBRUARY, [
-    { uid: 4, day: "2026-02-03", words: "Fog" },
+    { uid: 4, day: "2026-02-03", words: "Fog", note: "Milk" },
     { uid: 5, day: "2026-01-02", words: "Rain" },
     { uid: 6, day: "2026-01-02", words: "Wind" },
   ]);
@@ -87,6 +87,11 @@ async function brokenBy(steps: readonly Step[]): Promise<string | undefined> {
   const isWritten = (text: string) =>
     (world.docs.get(opened?.doc ?? "") ?? []).some(({ words }) => words === text.trim());
 
+  // Whoever writes only ever corrects words here: a note goes with its entry when it goes elsewhere.
+  const notesIn = () =>
+    [...world.docs.values()].flat().flatMap(({ uid, note }) => (note ? [`${uid} ${note}`] : []));
+  let notes = notesIn();
+
   const type = (text: string) => {
     if (page.box() === null || page.isBusy()) return;
     typed = text.trim() && text !== opened?.words ? text : undefined;
@@ -115,6 +120,7 @@ async function brokenBy(steps: readonly Step[]): Promise<string | undefined> {
       return what === "twin" ? [{ ...one, uid: next() }, one] : [{ ...one, words }];
     };
     world.change(JANUARY, all.flatMap(becomes));
+    notes = notesIn();
   };
 
   const take = async ([what, nth]: Step) => {
@@ -152,6 +158,7 @@ async function brokenBy(steps: readonly Step[]): Promise<string | undefined> {
 
   const check = () => {
     if (page.rewritten() > 0) broken ??= "an open box changed inside";
+    if (notesIn().join() !== notes.join()) broken ??= "a note went with the words of its day";
     if (typed === undefined || page.box() === typed) return;
     if (!isWritten(typed)) broken ??= `"${typed}" is in no box and nobody let it go`;
     typed = undefined;

@@ -1,4 +1,4 @@
-import type { DocCard, DocEntry, DocPiece, TaskCard } from "tisty-api";
+import type { DocCard, DocEntry, DocPiece } from "tisty-api";
 
 export interface Day {
   /** Names the day from one reading to the next, which the name Tisty gives its entry does not. */
@@ -66,27 +66,18 @@ export function sameIn(day: Day, was: DocPiece, nth: number): DocPiece | undefin
 export type Correction =
   | { readonly does: "nothing" }
   | { readonly does: "write"; readonly entry: string; readonly text: string }
-  | { readonly does: "remove"; readonly entry: string }
-  | { readonly does: "refuse" };
+  | { readonly does: "remove"; readonly entry: string; readonly keepNotes: boolean };
 
 /** What to ask of Tisty so that a day says this. With no words left, the day goes, or only they do when it has notes. */
 export function correctionOf(day: Day, said: string): Correction {
   const text = said.trim();
   if (text === wordsOf(day).trim()) return { does: "nothing" };
   if (text) return { does: "write", entry: day.entry.entry, text };
-  const written = day.entry.pieces.filter(({ kind }) => kind !== "note");
-  if (written.length === day.entry.pieces.length) return { does: "remove", entry: day.entry.entry };
-  const [only, ...more] = written;
-  return only && more.length === 0 ? { does: "remove", entry: only.entry } : { does: "refuse" };
+  const keepNotes = day.entry.pieces.some(({ kind }) => kind === "note");
+  return { does: "remove", entry: day.entry.entry, keepNotes };
 }
 
 const two = (one: number) => String(one).padStart(2, "0");
-
-/** The day a moment falls on, on the clock of this computer. */
-export function dayAt(moment: string): string {
-  const at = new Date(moment);
-  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
-}
 
 const noon = (day: string) => new Date(`${day}T12:00`);
 
@@ -112,12 +103,6 @@ export function monthIn({ title }: DocCard): number {
 /** The pages of a year, its newest month first. */
 export const newestFirst = (pages: readonly DocCard[]): DocCard[] =>
   pages.toSorted((one, other) => monthIn(other) - monthIn(one));
-
-/** The day a task was for, when it was done on another one. */
-export function lateFor({ day, closedAt }: TaskCard): string | null {
-  const due = day?.slice(0, 10) ?? null;
-  return closedAt === null || due === dayAt(closedAt) ? null : due;
-}
 
 /** When a note was stuck, as its paper says it. Its moment is on the clock of whoever wrote it, so it is not turned to this one. */
 export function stuckAt(moment: string, language: string): string {

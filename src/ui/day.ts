@@ -36,7 +36,7 @@ function renumber(shown: HTMLElement, html: string) {
     link.dataset.link = next[nth]?.dataset.link;
 }
 
-const KEEPS_ITS_PRESS = "[data-link], summary, button, input, [data-kind='note']";
+const KEEPS_ITS_PRESS = "[data-link], .media, summary, button, input, [data-kind='note']";
 
 function closedList(openTask: (id: string) => void) {
   const count = made("summary");

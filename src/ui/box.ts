@@ -11,7 +11,6 @@ export interface Box {
 }
 
 interface Now {
-  readonly mayKeep: boolean;
   readonly isBusy: boolean;
   readonly why: string;
 }
@@ -53,13 +52,13 @@ export function box({ typed, keep, cancel }: Actions): Box {
       text.focus();
       text.setSelectionRange(text.value.length, text.value.length);
     },
-    draw(words, { mayKeep, isBusy, why }) {
+    draw(words, { isBusy, why }) {
       text.ariaLabel = words.dayWords;
       text.readOnly = isBusy;
       say(leave, words.cancel);
       say(save, words.keep);
       name(save, words.keep);
-      save.disabled = !mayKeep;
+      save.disabled = isBusy;
       say(trouble, why);
       trouble.hidden = !why;
     },

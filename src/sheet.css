@@ -220,7 +220,7 @@ main {
   white-space: pre-wrap;
 }
 
-[data-link] {
+[data-link]:not(.doc-card) {
   color: var(--tisty-accent);
   cursor: pointer;
 }

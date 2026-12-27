@@ -89,8 +89,8 @@ function lineOfDays(readsTasks: boolean): Days {
     {
       words,
       write: correcting.show,
-      draw({ sheet, all, editing, mayKeep, isBusy, whyNotKept, ...now }) {
-        correcting.draw(words(), { mayKeep, isBusy, why: whyNotKept });
+      draw({ sheet, all, editing, isBusy, whyNotKept, ...now }) {
+        correcting.draw(words(), { isBusy, why: whyNotKept });
         show({
           ...now,
           ...titleOf(sheet, all, root.lang),
