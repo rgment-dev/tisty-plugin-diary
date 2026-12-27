@@ -45,6 +45,10 @@ export const wordsOf = ({ entry }: Day): string =>
     .map(({ text }) => text.text)
     .join("\n\n");
 
+/** Whether a day says these words already, as one that is gone says none. */
+export const isSaid = (day: Day | undefined, text: string): boolean =>
+  (day ? wordsOf(day).trim() : "") === text.trim();
+
 export const isWhole = ({ entry }: Day): boolean => entry.pieces.every(({ text }) => !text.cut);
 
 const saidIn = ({ kind, at, text }: DocPiece) => [kind, at, text.text];

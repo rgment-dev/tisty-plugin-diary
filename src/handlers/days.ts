@@ -3,7 +3,16 @@ import { Refused, saidOf } from "../../sdk/bridge.ts";
 import { type Correcting, type Corrections, correctionsOn } from "../api/corrections.ts";
 import { closedBetween, corrected, monthsOf, openLink, removed } from "../api/month.ts";
 import { following, type Month } from "../api/shown.ts";
-import { correctionOf, type Day, type Drawing, sameIn, withDay, wordsOf } from "../core/month.ts";
+import {
+  correctionOf,
+  type Day,
+  type Drawing,
+  isSaid,
+  isWhole,
+  sameIn,
+  withDay,
+  wordsOf,
+} from "../core/month.ts";
 import type { Words } from "../words/index.ts";
 
 /** What there is to show, and what the person may do with it. */
@@ -122,8 +131,13 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     show(now) {
       page.month = now;
       const { editing } = page;
-      if (editing && editing.text === editing.was && !dayOf(editing.key)) close();
-      else draw();
+      if (!editing || editing.text !== editing.was) return draw();
+      // Nothing is written over it yet, so the box follows what the day says.
+      const day = dayOf(editing.key);
+      if (!day || !isWhole(day)) return close();
+      const was = wordsOf(day);
+      if (was === editing.was) draw();
+      else begin({ key: day.key, was, text: was });
     },
     tell(why) {
       page.why = why === null ? "" : (saidOf(why) ?? words().unread);
@@ -141,7 +155,10 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
   const reopen = async () => {
     if (!page.month) return;
     const one = await corrections?.left().catch(() => undefined);
-    if (one && !page.editing && page.sheet?.writable) begin(one);
+    if (!one || page.editing || !page.sheet?.writable) return;
+    // It was kept, and the page went before it could forget it.
+    if (isSaid(dayOf(one.key), one.text)) await corrections?.drop(one.key);
+    else begin(one);
   };
   const close = () => {
     const { editing } = page;
