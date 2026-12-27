@@ -304,6 +304,37 @@ test("a link in a day opens by its number, with the pointer and with the keys, a
   assert.equal(await denied.over.isHidden(), true);
 });
 
+test("a day drawn the same again is left alone, and its link opens in the page as it is now", async (t) => {
+  const kept = month(DAYS);
+  const { mine, frame, days } = await sheet(t, {
+    answers: {
+      ...kept.answers,
+      "docs.draw": (args) => ({
+        items: kept.answers["docs.draw"](args).items.map(({ entry, html }) => ({
+          entry,
+          html: html.replace("Sun", `<a data-link="${entry}">Sun</a>`),
+        })),
+        next: null,
+      }),
+    },
+  });
+  const link = frame.getByRole("link", { name: "Sun" });
+  await link.evaluate((one) => one.setAttribute("data-mark", "first"));
+  kept.change({ "2026-01-03": [said.words("New")], ...DAYS });
+  await mine.ask(frame, "sheet.changed", turned);
+  await eventually(async () => (await days.count()) === 3, "the new day is shown");
+  await eventually(() => asked(mine, "docs.draw").length === 2, "the page is drawn again");
+  await frame.waitForTimeout(100);
+  assert.equal(await link.getAttribute("data-mark"), "first");
+  await link.click();
+  await eventually(() => asked(mine, "docs.openLink").length === 1, "the link is opened");
+  assert.deepEqual(asked(mine, "docs.openLink")[0]?.args, {
+    id: SHOWN,
+    print: kept.print(),
+    link: 2,
+  });
+});
+
 test("a year opens its newest month, and shows them all where it may not", async (t) => {
   const answers: Answers = {
     "docs.list": ({ after }) =>

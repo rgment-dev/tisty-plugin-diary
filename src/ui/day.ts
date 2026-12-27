@@ -22,6 +22,20 @@ export interface Around {
   readonly editing: { readonly key: string; readonly box: HTMLElement } | null;
 }
 
+// Where the day and its links are in the page, which moves when another day comes over it.
+const PLACES = / data-(?:entry|link)="[^"]*"/g;
+const looksAlike = (was: Drawing | undefined, now: Drawing | undefined): boolean =>
+  was === now || was?.html.replace(PLACES, "") === now?.html.replace(PLACES, "");
+
+/** Gives the links on the screen the numbers they have now, and leaves all else as it is. */
+function renumber(shown: HTMLElement, html: string) {
+  const now = made("template");
+  now.innerHTML = html;
+  const next = now.content.querySelectorAll<HTMLElement>("[data-link]");
+  for (const [nth, link] of shown.querySelectorAll<HTMLElement>("[data-link]").entries())
+    link.dataset.link = next[nth]?.dataset.link;
+}
+
 const KEEPS_ITS_PRESS = "[data-link], summary, button, input, [data-kind='note']";
 
 function closedList(openTask: (id: string) => void) {
@@ -131,8 +145,11 @@ export const dayRow =
       said.tabIndex = mayEdit ? 0 : -1;
       const next = drawings.get(day.key);
       const says = saysOf(day);
-      if (says !== written || next !== drawing) {
-        drawing = next;
+      // Put in again, the same HTML would stop what is playing and load its photos once more.
+      const isSame = says === written && looksAlike(drawing, next);
+      if (isSame && next && next !== drawing) renumber(said, next.html);
+      drawing = next;
+      if (!isSame) {
         written = says;
         if (next) said.innerHTML = next.html;
         else
