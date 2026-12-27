@@ -207,7 +207,8 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     if (one.text === one.was) return void forget(one);
     page.aside = [...page.aside, moved(one).mine];
   };
-  const offer = async () => {
+  /** Offers what waits aside, with what is found in the store as a page opens: later, it may be of a window still writing it. */
+  const offer = async (isOpening: boolean) => {
     const doc = page.month?.id;
     if (doc === undefined) return;
     const had = new Set(page.aside.map(({ draft }) => draft));
@@ -221,7 +222,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       const isMine = new Set(mine.map(({ draft }) => draft));
       const isNew = ({ draft }: Touched) =>
         !isMine.has(draft) && !offered.has(draft) && page.editing?.draft !== draft;
-      page.aside = [...mine, ...left.filter(isNew)];
+      page.aside = isOpening ? [...mine, ...left.filter(isNew)] : mine;
     }
     for (const one of page.aside) {
       if (page.editing || page.month?.id !== doc || !page.sheet?.writable) return;
@@ -249,8 +250,8 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       page.whyNotKept = "";
     }
     draw();
-    if (isTouched(mine)) void forget(mine).then(offer);
-    else void offer();
+    if (isTouched(mine)) void forget(mine).then(() => offer(false));
+    else void offer(false);
   };
 
   const keepIt = async (one: Correcting | null) => {
@@ -322,7 +323,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
         () => undefined,
       );
     await reading;
-    await Promise.all([recount(), (isNew || isUnlocked) && offer()]);
+    await Promise.all([recount(), (isNew || isUnlocked) && offer(true)]);
   };
   const keep = () => {
     const one = page.editing;

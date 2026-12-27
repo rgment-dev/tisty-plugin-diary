@@ -281,3 +281,17 @@ test("what two windows write over a day is kept apart", async (t) => {
   await other.box.press("Escape");
   await eventually(() => textsIn(store).join() === "Snow", "only what it wrote is let go");
 });
+
+test("a day that closes does not bring here what another window is writing", async (t) => {
+  const store = new Map<string, unknown>();
+  const answers = { ...month(DAYS).answers, ...storeIn(store) };
+  const [one, other] = [await sheet(t, { answers }), await sheet(t, { answers })];
+  await one.days.nth(1).locator(".words").click();
+  await one.box.fill("Snow");
+  await eventually(() => textsIn(store).join() === "Snow", "it is kept");
+  await other.days.nth(0).locator(".words").click();
+  await other.box.press("Escape");
+  await other.frame.waitForTimeout(150);
+  assert.equal(await other.box.count(), 0);
+  assert.deepEqual(textsIn(store), ["Snow"]);
+});

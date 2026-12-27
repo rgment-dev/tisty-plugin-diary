@@ -123,10 +123,14 @@ export function correctionsIn(notKept: (draft: string) => void): Corrections {
     async move(found, mine) {
       letGo(found);
       unkept.delete(found);
-      if (await inTurn(mine)) await forget(found);
+      if (!(await inTurn(mine))) return;
+      // A write that was on its way there may have failed meanwhile.
+      unkept.delete(found);
+      await forget(found);
     },
     drop(draft) {
       letGo(draft);
+      unkept.delete(draft);
       return last.then(() => {
         unkept.delete(draft);
         return forget(draft);
