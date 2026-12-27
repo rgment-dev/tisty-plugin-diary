@@ -25,7 +25,7 @@ const photosFrom = (first: number) =>
 const SECOND = 100;
 
 /** A month with many photos, each on its way until it is let in or fails. */
-async function album(t: TestContext) {
+async function album(t: TestContext, before = "") {
   const [full, plain] = [
     month({ "2025-12-02": [said.words("Trip")], "2025-12-01": [said.words("Sun")] }).answers,
     month({ "2025-11-01": [said.words("Wind")] }).answers,
@@ -39,7 +39,7 @@ async function album(t: TestContext) {
           : {
               items: full["docs.draw"](args).items.map((one) => ({
                 ...one,
-                html: `<section data-entry="${one.entry}.0"><p>Trip</p>${photosFrom(one.entry === "0" ? 0 : SECOND)}</section>`,
+                html: `<section data-entry="${one.entry}.0"><p>Trip</p>${one.entry === "0" ? before : ""}${photosFrom(one.entry === "0" ? 0 : SECOND)}</section>`,
               })),
               next: null,
             },
@@ -121,4 +121,13 @@ test("no more photos are asked for once the month is left", async (t) => {
   for (const nth of [...waiting.keys()]) await answer(nth);
   await frame.waitForTimeout(200);
   assert.equal(wanted.length, asked);
+});
+
+test("a photo out of sight to the side of a table holds back none of the others", async (t) => {
+  const aside = 200;
+  const table = `<div class="table"><table><tr><td><div style="width: 3000px">Wide</div></td><td>${photo(aside)}</td></tr></table></div>`;
+  const { waiting, answer, first } = await album(t, table);
+  assert.ok(!first.includes(aside));
+  for (const nth of first) await answer(nth);
+  await eventually(() => waiting.size === AT_ONCE, "a few more come");
 });

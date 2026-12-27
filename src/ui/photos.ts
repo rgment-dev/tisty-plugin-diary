@@ -3,8 +3,11 @@ const AT_ONCE = 4;
 
 /** How far a photo is from what is on the screen, or 0 when it is there. */
 const farOf = (photo: HTMLElement): number => {
-  const { top, bottom } = photo.getBoundingClientRect();
-  return Math.max(top - innerHeight, -bottom, 0);
+  const { top, right, bottom, left } = photo.getBoundingClientRect();
+  // A wide table scrolls on its own, and the browser brings no photo from the part of it that is out of sight.
+  const table = photo.closest(".table")?.getBoundingClientRect();
+  const aside = table ? Math.max(left - table.right, table.left - right) : 0;
+  return Math.max(top - innerHeight, -bottom, aside, 0);
 };
 
 /**
