@@ -220,11 +220,6 @@ main {
   white-space: pre-wrap;
 }
 
-[data-link]:not(.doc-card) {
-  color: var(--tisty-accent);
-  cursor: pointer;
-}
-
 /* While a day is corrected its box says its words, and its notes stay under it. */
 .editing .words > :not([data-kind="note"]) {
   display: none;
