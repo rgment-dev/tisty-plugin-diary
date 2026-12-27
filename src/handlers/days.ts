@@ -1,6 +1,5 @@
 import type { DocCard, SheetChangedArgs, TaskCard } from "tisty-api";
 import { Refused, saidOf } from "../../sdk/bridge.ts";
-import { type Correcting, correctionsIn, type Touched } from "../api/corrections.ts";
 import { closedBetween, corrected, monthsOf, openLink, removed } from "../api/month.ts";
 import { following, type Month } from "../api/shown.ts";
 import {
@@ -56,8 +55,19 @@ export interface Days {
   leaveAlone(): void;
   remove(key: string, nth: number): void;
   openLink(link: number, print: string): void;
-  /** Keeps on this computer what is being corrected, before the page may go. */
-  leave(): Promise<void>;
+}
+
+/** A box open on a day of a page. */
+interface Correcting {
+  /** The page it was opened on. */
+  readonly doc: string;
+  /** The day, as that page names it. */
+  readonly key: string;
+  /** How many entries its date had: with another number, the same name may be of another entry. */
+  readonly of: number;
+  /** What it said when the person opened it. */
+  readonly was: string;
+  readonly text: string;
 }
 
 interface Page {
@@ -74,8 +84,6 @@ interface Page {
 
 const TRIES = 2;
 
-const isTouched = (one: Correcting | null): one is Touched => one !== null && one.draft !== null;
-
 const isChanged = (why: unknown) => why instanceof Refused && why.why === "changed";
 
 /** The line of days under the place to write, with the day being corrected in it. */
@@ -90,13 +98,6 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     why: "",
     whyNotKept: "",
   };
-  const corrections = correctionsIn(() => {
-    if (!page.editing) return;
-    page.whyNotKept = words().draftLost;
-    draw();
-  });
-  // Never offered here twice, though it could not be forgotten.
-  const offered = new Set<string>();
   let wasDark: boolean | undefined;
 
   const dayOf = (key: string): Day | undefined => page.month?.days.find((one) => one.key === key);
@@ -161,49 +162,17 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     },
   });
 
-  const begin = (one: Correcting) => {
-    page.editing = one;
-    page.whyNotKept = "";
-    screen.write(one.text);
-    draw();
-  };
-  const offer = async () => {
-    const doc = page.month?.id;
-    if (doc === undefined) return;
-    for (const one of await corrections.left(doc).catch(() => [])) {
-      if (page.editing || page.month?.id !== doc || !page.sheet?.writable) return;
-      if (offered.has(one.draft)) continue;
-      if (isSpent(one)) {
-        await corrections.drop(one.draft);
-        continue;
-      }
-      offered.add(one.draft);
-      const mine = { ...one, draft: corrections.place(doc) };
-      begin(mine);
-      void corrections.move(one.draft, mine);
-      return;
-    }
-  };
-  /** The box on the screen, only if it is this one and says the same. */
-  const still = (one: Correcting | null): Correcting | null => {
-    const { editing } = page;
-    return editing && editing.box === one?.box && editing.text === one.text ? editing : null;
-  };
-  /** Closes this box, unless another one took its place meanwhile. */
+  /** Closes this box, unless something else was typed in it meanwhile. */
   const close = (one: Correcting | null) => {
-    const mine = still(one);
-    if (!mine) return;
+    if (!one || page.editing !== one) return;
     page.editing = null;
     page.whyNotKept = "";
     draw();
-    if (!isTouched(mine)) return void offer();
-    offered.add(mine.draft);
-    void corrections.drop(mine.draft).then(offer);
   };
 
   const keepIt = async (one: Correcting | null) => {
     const { month: now } = page;
-    if (!one || !still(one) || !now) return;
+    if (!one || page.editing !== one || !now) return;
     const day = target(one);
     if (!day) return isSpent(one) ? close(one) : undefined;
     const next = correctionOf(day, one.text);
@@ -246,7 +215,6 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     draw();
   };
   const look = async (id: string) => {
-    const isNew = page.month?.id !== id;
     const reading = month.look(id);
     if (page.sheet?.pageOfTitle === null)
       void monthsOf(id).then(
@@ -257,7 +225,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
         () => undefined,
       );
     await reading;
-    await Promise.all([readClosed().catch(() => undefined), isNew && offer()]);
+    await readClosed().catch(() => undefined);
   };
 
   return {
@@ -274,18 +242,17 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     edit(day) {
       const { editing, month: now } = page;
       if (page.isBusy || !now || (editing && editing.text !== editing.was)) return false;
-      close(editing);
       const was = wordsOf(day);
-      begin({ box: Symbol(day.key), doc: now.id, key: day.key, of: countOf(day), was, text: was, draft: null });
+      page.editing = { doc: now.id, key: day.key, of: countOf(day), was, text: was };
+      page.whyNotKept = "";
+      screen.write(was);
+      draw();
       return true;
     },
     typed(text) {
       if (!page.editing) return;
-      const draft = page.editing.draft ?? corrections.place(page.editing.doc);
-      const now = { ...page.editing, text, draft };
-      page.editing = now;
+      page.editing = { ...page.editing, text };
       page.whyNotKept = "";
-      corrections.soon(now);
       draw();
     },
     keep() {
@@ -293,7 +260,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       void once(
         () => keepIt(one),
         (why) => {
-          if (still(one)) page.whyNotKept = saidOf(why, words().dayReasons) ?? words().lost;
+          if (page.editing === one) page.whyNotKept = saidOf(why, words().dayReasons) ?? words().lost;
         },
       );
     },
@@ -324,14 +291,5 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       );
     },
     openLink: (link, print) => page.month && openLink(page.month.id, print, link),
-    leave() {
-      const { editing } = page;
-      if (!isTouched(editing)) return corrections.now();
-      // In a new place: another window may have found it where it was, and be letting it go there.
-      const mine = { ...editing, draft: corrections.place(editing.doc) };
-      offered.add(editing.draft);
-      page.editing = mine;
-      return corrections.move(editing.draft, mine);
-    },
   };
 }

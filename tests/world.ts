@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import type { SheetChangedArgs } from "tisty-api";
 import type { Day } from "../src/core/month.ts";
 import { en } from "../src/words/en.ts";
@@ -18,8 +17,6 @@ interface Asked {
   readonly print: string;
   readonly entry: string;
   readonly text: string;
-  readonly key: string;
-  readonly value: unknown;
   readonly entries?: readonly string[];
 }
 
@@ -35,18 +32,13 @@ interface Gate {
 
 class No extends Error {}
 
-const CODES: Readonly<Record<string, number>> = { changed: 3, denied: 1, timeout: 4, failed: -32603 };
-const asking = new AsyncLocalStorage<{ readonly world: World; readonly page: number }>();
+const CODES: Readonly<Record<string, number>> = { changed: 3, denied: 1, timeout: 4 };
 
-/** A Tisty in memory, with its documents and what the plugin keeps, that can be slow and can fail. */
+/** A Tisty in memory, with its documents, that can be slow and can say no. */
 export class World {
   readonly docs = new Map<string, readonly Said[]>();
-  readonly store = new Map<string, unknown>();
-  readonly gone = new Set<number>();
-  /** The calls that fail once. */
-  readonly fails = new Set<string>();
   /** Told of each correction as it is written. */
-  written: (page: number, id: string, entry: Said, text: string) => void = () => undefined;
+  written: (id: string, entry: Said, text: string) => void = () => undefined;
   outcome: Outcome = "ok";
   readonly #prints = new Map<string, number>();
   readonly #gates = new Map<string, Gate>();
@@ -75,11 +67,10 @@ export class World {
     this.#gates.clear();
   }
 
-  async answer(page: number, method: string, args: Asked): Promise<unknown> {
-    if (this.gone.has(page)) throw new No("denied");
+  async answer(method: string, args: Asked): Promise<unknown> {
     const outcome = this.outcome;
     await this.#gates.get(method)?.opened;
-    const said = this.#do(page, method, args, outcome);
+    const said = this.#do(method, args, outcome);
     await this.#gates.get(`after ${method}`)?.opened;
     if (said instanceof No) throw said;
     return said;
@@ -98,21 +89,20 @@ export class World {
     }));
   }
 
-  #write(page: number, { id, print, entry, text }: Asked, outcome: Outcome): unknown {
+  #write({ id, print, entry, text }: Asked, outcome: Outcome): unknown {
     if (print !== this.print(id)) return new No("changed");
     if (outcome === "denied") return new No("denied");
     const now = this.docs.get(id) ?? [];
     const hit = now[Number(entry)];
     if (!hit) return new No("changed");
-    this.written(page, id, hit, text ?? "");
+    this.written(id, hit, text ?? "");
     const others = (one: Said) => (one === hit ? (text ? [{ ...one, words: text }] : []) : [one]);
     this.change(id, now.flatMap(others));
     if (outcome === "timeout") return new No("timeout");
     return { answer: "done", id, print: this.print(id) };
   }
 
-  #do(page: number, method: string, args: Asked, outcome: Outcome): unknown {
-    if (this.fails.delete(method)) return new No("failed");
+  #do(method: string, args: Asked, outcome: Outcome): unknown {
     switch (method) {
       case "docs.listEntries":
         return { items: this.#entries(args.id), next: null, print: this.print(args.id) };
@@ -124,43 +114,15 @@ export class World {
       }
       case "docs.updateEntry":
       case "docs.deleteEntry":
-        return this.#write(page, args, outcome);
-      case "store.set":
-        this.store.set(args.key, args.value);
-        return null;
-      case "store.get":
-        return { value: this.store.get(args.key) ?? null };
-      case "store.list":
-        return { items: [...this.store.keys()], next: null };
-      case "store.delete":
-        return { deleted: this.store.delete(args.key) };
+        return this.#write(args, outcome);
       default:
         return new No("denied");
     }
   }
 }
 
-/** A clock that only moves when it is told, for what waits for a pause. */
-export function clock() {
-  const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
-  const waiting = new Map<number, { readonly at: number; run(): void }>();
-  let now = 0;
-  let made = 0;
-  const start = (run: () => void, ms = 0) => {
-    made += 1;
-    const inside = AsyncLocalStorage.snapshot();
-    waiting.set(made, { at: now + ms, run: () => inside(run) });
-    return made;
-  };
-  Object.assign(globalThis, { setTimeout: start, clearTimeout: (id: number) => waiting.delete(id) });
-  return {
-    move(ms: number) {
-      now += ms;
-      for (const [id, { at, run }] of [...waiting]) if (at <= now && waiting.delete(id)) run();
-    },
-    stop: () => Object.assign(globalThis, real),
-  };
-}
+// The bridge is one for the whole process, and so is what answers it.
+let answering = new World();
 
 const TOP = {};
 const LOOK = { theme: {}, hues: {}, dark: false, language: "en" };
@@ -182,10 +144,8 @@ export async function plugin() {
   const port: Port = {
     postMessage(text) {
       const { id, method, params } = JSON.parse(text);
-      const from = asking.getStore();
-      if (!from) throw new Error(`nobody asked for ${method}`);
       const reply = (said: object) => port.onmessage?.({ data: JSON.stringify({ id, ...said }) });
-      from.world.answer(from.page, method, params).then(
+      answering.answer(method, params).then(
         (result) => reply({ result }),
         ({ message }: Error) => reply({ error: { code: CODES[message], message } }),
       );
@@ -199,21 +159,16 @@ export async function plugin() {
 type DaysOn = Awaited<ReturnType<typeof plugin>>;
 type Now = Parameters<Parameters<DaysOn>[0]["draw"]>[0];
 
-let pages = 0;
-
-/** A page of the diary in one window, as whoever is in front of it sees it. */
+/** A page of the diary over this Tisty, as whoever is in front of it sees it. */
 export function pageIn(world: World, daysOn: DaysOn, first: string) {
-  pages += 1;
-  const id = pages;
-  const inside = <T>(work: () => T): T => asking.run({ world, page: id }, work);
+  answering = world;
   let doc = first;
   let isWritable = true;
   let text = "";
   let now: Now | undefined;
   let isFresh = true;
   let rewritten = 0;
-  const line = inside(() =>
-    daysOn(
+  const line = daysOn(
       {
         words: () => en,
         write(said) {
@@ -227,7 +182,6 @@ export function pageIn(world: World, daysOn: DaysOn, first: string) {
         },
       },
       false,
-    ),
   );
   const sheet = (): SheetChangedArgs => ({
     doc,
@@ -237,7 +191,6 @@ export function pageIn(world: World, daysOn: DaysOn, first: string) {
     writable: isWritable,
   });
   return {
-    id,
     doc: () => doc,
     /** What its open box says, or null while none is. */
     box: () => (now && now.editing !== null ? text : null),
@@ -248,24 +201,29 @@ export function pageIn(world: World, daysOn: DaysOn, first: string) {
     turn(next: { readonly doc?: string; readonly writable?: boolean } = {}) {
       doc = next.doc ?? doc;
       isWritable = next.writable ?? isWritable;
-      inside(() => line.turn(sheet()));
+      line.turn(sheet());
     },
     isWritable: () => isWritable,
     /** Opens a day, and gives the entry it is of and how many its date has, as the page read them. */
     open(nth: number): (Said & { readonly of: number }) | undefined {
       const day = now?.all[nth] as (Day & { readonly entry: { readonly uid: number } }) | undefined;
-      if (!day || !inside(() => line.edit(day))) return undefined;
+      if (!day) return undefined;
+      const was = isFresh;
+      isFresh = true;
+      if (!line.edit(day)) {
+        isFresh = was;
+        return undefined;
+      }
       const of = now?.all.filter(({ entry }) => entry.day === day.entry.day).length ?? 0;
       return { uid: day.entry.uid, day: day.entry.day ?? "", words: text, of };
     },
     type(said: string) {
       text = said;
-      inside(() => line.typed(said));
+      line.typed(said);
     },
-    keep: () => inside(() => line.keep()),
-    cancel: () => inside(() => line.cancel()),
-    away: () => inside(() => line.leaveAlone()),
-    leave: () => inside(() => line.leave()),
+    keep: () => line.keep(),
+    cancel: () => line.cancel(),
+    away: () => line.leaveAlone(),
   };
 }
 

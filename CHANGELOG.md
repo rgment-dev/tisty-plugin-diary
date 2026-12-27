@@ -11,8 +11,6 @@ each thing they would notice.
 - The plugin shows your days itself, one under another, and lets you correct a day where
   it stands. To do that, it now reads everything you wrote in your diary.
 - A note or an entry goes with its ×, once Tisty shows you what goes and you say yes.
-- What you are correcting and have not kept stays on this computer until you keep it or
-  let it go.
 - The **Diary** mode of the quick capture can have a shortcut of its own, which you pick
   in Settings.
 - It may ask for two more permissions, and works without them: to read your tasks, for the
