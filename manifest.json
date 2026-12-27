@@ -43,6 +43,12 @@
       "why": "Take you to today's page after you write on it, and open the links and tasks you click."
     },
     { "id": "tasks.read", "required": false, "why": "Show the tasks you finished each day." },
+    {
+      "id": "events.hear",
+      "required": false,
+      "event": "tasks",
+      "why": "Show a task on its day as soon as you finish it."
+    },
     { "id": "docs.locked", "required": false, "why": "Show the months you locked too." }
   ],
   "contributes": {

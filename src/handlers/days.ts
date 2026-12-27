@@ -1,6 +1,7 @@
 import type { DocCard, SheetChangedArgs, TaskCard } from "tisty-api";
 import { Refused, saidOf } from "../../sdk/bridge.ts";
 import { closedBetween, corrected, monthsOf, openLink, removed } from "../api/month.ts";
+import { openPage } from "../api/sheet.ts";
 import { following, type Month } from "../api/shown.ts";
 import {
   correctionOf,
@@ -55,6 +56,8 @@ export interface Days {
   leaveAlone(): void;
   remove(key: string, nth: number): void;
   openLink(link: number, print: string): void;
+  /** Something was done or changed in the tasks. */
+  recount(): void;
 }
 
 /** A box open on a day of a page. */
@@ -99,6 +102,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     whyNotKept: "",
   };
   let wasDark: boolean | undefined;
+  let counting = 0;
 
   const dayOf = (key: string): Day | undefined => page.month?.days.find((one) => one.key === key);
   const countOf = ({ entry }: Day): number =>
@@ -144,7 +148,10 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       mayKeep: !page.isBusy && !isRefused,
       isBusy: page.isBusy,
       why: page.why,
-      whyNotKept: page.whyNotKept || (isGone ? words().dayChanged : ""),
+      whyNotKept:
+        page.whyNotKept ||
+        (isGone ? words().dayChanged : "") ||
+        (isRefused ? words().notEmptied : ""),
     });
   };
 
@@ -211,7 +218,11 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     const dates = page.month?.days.flatMap(({ entry }) => entry.day ?? []).sort() ?? [];
     const [from, to] = [dates[0], dates.at(-1)];
     if (!readsTasks || !from || !to) return;
-    page.closed = await closedBetween(from, to);
+    counting += 1;
+    const mine = counting;
+    const closed = await closedBetween(from, to);
+    if (mine !== counting) return;
+    page.closed = closed;
     draw();
   };
   const look = async (id: string) => {
@@ -219,8 +230,11 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     if (page.sheet?.pageOfTitle === null)
       void monthsOf(id).then(
         (months) => {
+          if (page.sheet?.doc !== id) return;
           page.months = months;
           draw();
+          const [newest] = months;
+          if (newest) openPage(newest.id);
         },
         () => undefined,
       );
@@ -291,5 +305,6 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       );
     },
     openLink: (link, print) => page.month && openLink(page.month.id, print, link),
+    recount: () => void readClosed().catch(() => undefined),
   };
 }

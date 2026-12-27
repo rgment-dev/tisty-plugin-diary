@@ -5,6 +5,8 @@ import {
   dayAt,
   daysOf,
   isWhole,
+  lateFor,
+  newestFirst,
   sameIn,
   saysOf,
   titleOf,
@@ -12,7 +14,7 @@ import {
   withDay,
   wordsOf,
 } from "../../src/core/month.ts";
-import { entriesOf, type Said, said } from "../diary.ts";
+import { cardOf, entriesOf, type Said, said, taskOf } from "../diary.ts";
 
 const only = (...pieces: readonly Said[]) => {
   const [day] = daysOf(entriesOf({ "2026-01-01": pieces }));
@@ -113,4 +115,23 @@ test("a piece is found by what it says, first where it was", () => {
   assert.equal(sameIn(day, { ...first, text: { text: "Eggs", cut: false } }, 1), undefined);
   assert.equal(sameIn(day, { ...first, kind: "signed" }, 1), undefined);
   assert.equal(sameIn(day, { ...first, at: "2026-01-03 09:00" }, 1), undefined);
+});
+
+test("the months of a year go by their name, in any language and with what was added to it", () => {
+  const months = ["Mars", "Diciembre", "2", "January", "Août 2026", "Mi abril: Lisboa"];
+  const named = months.map((title) => cardOf(title, title));
+  assert.deepEqual(
+    newestFirst(named).map(({ title }) => title),
+    ["Diciembre", "Août 2026", "Mi abril: Lisboa", "Mars", "January", "2"],
+  );
+  assert.deepEqual(newestFirst([]), []);
+});
+
+test("a task is late for its day only when it was done on another one", () => {
+  const at = (day: number) => new Date(2026, 0, day, 12).toISOString();
+  assert.equal(lateFor(taskOf("a", "Water", at(3), "2026-01-01")), "2026-01-01");
+  assert.equal(lateFor(taskOf("a", "Water", at(3), "2026-01-01T09:00")), "2026-01-01");
+  assert.equal(lateFor(taskOf("a", "Water", at(3), "2026-01-03")), null);
+  assert.equal(lateFor(taskOf("a", "Water", at(3))), null);
+  assert.equal(lateFor(taskOf("a", "Water", null, "2026-01-01")), null);
 });

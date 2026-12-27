@@ -56,6 +56,9 @@ onAsked("look.changed", () => {
   writing.setWords(words());
   days?.wear(isDark());
 });
+onAsked("events.changed", ({ kind }) => {
+  if (kind === "tasks") days?.recount();
+});
 // Tisty asks it before it lets the page go, and waits for what the page asked by then.
 onAsked("ping", draft.leave);
 window.addEventListener("blur", () => void draft.now());

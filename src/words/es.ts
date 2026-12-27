@@ -16,6 +16,8 @@ export const es: Words = {
   closed: (many) => (many === 1 ? "1 tarea cerrada" : `${many} tareas cerradas`),
   dayChanged:
     "Este día cambió mientras tanto, aquí o en otro equipo. Copia lo que escribiste, cancela y ábrelo de nuevo para verlo como quedó.",
+  notEmptied:
+    "Este día tiene más de una parte y una nota, así que no se puede vaciar de una vez. Quita antes una nota o una entrada con su ×, o deja algo escrito",
   unread: "No se pudo leer esta página",
   notDone: "No se pudo hacer",
   lost,

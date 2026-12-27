@@ -16,6 +16,8 @@ export const fr: Words = {
   closed: (many) => (many === 1 ? "1 tâche fermée" : `${many} tâches fermées`),
   dayChanged:
     "Ce jour a changé entre-temps, ici ou sur un autre ordinateur. Copie ce que tu as écrit, puis annule et rouvre-le pour le voir tel qu'il est maintenant.",
+  notEmptied:
+    "Ce jour a plus d'une partie et une note : il ne peut pas être vidé d'un coup. Retire d'abord une note ou une entrée avec sa ×, ou laisse quelque chose d'écrit",
   unread: "Impossible de lire cette page",
   notDone: "Impossible de le faire",
   lost,

@@ -1,4 +1,4 @@
-import type { DocEntry, DocPiece } from "tisty-api";
+import type { DocCard, DocEntry, DocPiece, TaskCard } from "tisty-api";
 
 export interface Day {
   /** Names the day from one reading to the next, which the name Tisty gives its entry does not. */
@@ -95,6 +95,28 @@ export const weekdayOf = (day: string, language: string): string =>
 
 const monthOf = (day: string, language: string): string =>
   noon(day).toLocaleDateString(language, { month: "long" });
+
+const LANGUAGES = ["en", "es", "fr"];
+const NAMED = new Map(
+  Array.from({ length: 12 }, (_, nth) => nth + 1).flatMap((month) =>
+    LANGUAGES.map((language) => [monthOf(`2026-${two(month)}-01`, language).toLowerCase(), month]),
+  ),
+);
+
+/** The months of a year, the newest first. Each keeps the name of the language it was begun in, and what the person added. */
+export function newestFirst(months: readonly DocCard[]): DocCard[] {
+  const place = ({ title }: DocCard) => {
+    const said = (title ?? "").toLowerCase().split(/[^\p{L}]+/u);
+    return NAMED.get(said.find((word) => NAMED.has(word)) ?? "") ?? 0;
+  };
+  return months.toSorted((one, other) => place(other) - place(one));
+}
+
+/** The day a task was for, when it was done on another one. */
+export function lateFor({ day, closedAt }: TaskCard): string | null {
+  const due = day?.slice(0, 10) ?? null;
+  return closedAt === null || due === dayAt(closedAt) ? null : due;
+}
 
 /** When a note was stuck, as its paper says it. Its moment is on the clock of whoever wrote it, so it is not turned to this one. */
 export function stuckAt(moment: string, language: string): string {

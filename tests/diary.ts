@@ -1,6 +1,6 @@
 import type { TestContext } from "node:test";
 import type { Frame } from "playwright-core";
-import type { DocEntry, DocPiece } from "tisty-api";
+import type { DocCard, DocEntry, DocPiece, TaskCard } from "tisty-api";
 import { tisty } from "../sdk/simulated.mjs";
 
 export { eventually } from "../sdk/simulated.mjs";
@@ -37,6 +37,40 @@ export const said = {
   signed: (text: string) => piece("signed", text, { via: "Helper", at: "2026-01-01 10:00" }),
 };
 
+export const cardOf = (id: string, title: string, pageOf: string | null = SHOWN): DocCard => ({
+  id,
+  title,
+  createdAt: null,
+  pageOf,
+  archived: false,
+  changedAt: null,
+  flagged: false,
+  folder: null,
+  kind: "diary",
+  language: null,
+  locked: false,
+  tags: [],
+});
+
+export const taskOf = (
+  id: string,
+  title: string,
+  closedAt: string | null,
+  day: string | null = null,
+): TaskCard => ({
+  id,
+  title,
+  closed: closedAt !== null,
+  closedAt,
+  day,
+  deadline: null,
+  list: null,
+  owner: "person",
+  partOf: null,
+  priority: null,
+  tags: [],
+});
+
 /** A month as Tisty would keep it, which reads, draws, corrects and takes out. */
 export function month(first: Days) {
   let entries = entriesOf(first);
@@ -69,7 +103,7 @@ export function month(first: Days) {
   };
 }
 
-type Answers = NonNullable<NonNullable<Parameters<typeof tisty>[1]>["answers"]>;
+export type Answers = NonNullable<NonNullable<Parameters<typeof tisty>[1]>["answers"]>;
 type Mine = Awaited<ReturnType<typeof tisty>>;
 
 export const asked = (mine: Mine, method: Parameters<Mine["asked"]>[0]) => mine.asked(method);

@@ -18,6 +18,8 @@ export const en = {
   closed: (many: number) => (many === 1 ? "1 task closed" : `${many} tasks closed`),
   dayChanged:
     "This day changed in the meantime, here or on another computer. Copy what you wrote, then cancel and open it again to see it as it is now.",
+  notEmptied:
+    "This day has more than one part and a note, so it cannot be emptied at once. Take out a note or an entry with its × first, or leave something written",
   unread: "This page could not be read",
   notDone: "It could not be done",
   lost,

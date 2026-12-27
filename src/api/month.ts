@@ -1,6 +1,6 @@
 import type { DocCard, DocEntry, DocWritten, DrawnEntry, EntryDeleted, TaskCard } from "tisty-api";
 import { call, Refused, unminded } from "../../sdk/bridge.ts";
-import { dayAt } from "../core/month.ts";
+import { dayAt, lateFor, newestFirst } from "../core/month.ts";
 
 /** The most entries Tisty draws in one asking. */
 const MOST_DRAWN = 200;
@@ -60,19 +60,35 @@ export const openLink = (id: string, print: string, link: number): void =>
 
 export const openTask = (id: string): void => unminded(call("ui.open", { kind: "task", id }));
 
-/** The tasks done between two days, by the day they were done on. */
-export async function closedBetween(from: string, to: string): Promise<Map<string, TaskCard[]>> {
-  const byDay = new Map<string, TaskCard[]>();
+async function closedIn(from: string, to: string): Promise<TaskCard[]> {
+  const all: TaskCard[] = [];
   let next: string | null | undefined;
   do {
     const part = await call("tasks.list", { status: "closed", from, to, ...goesOn(next) });
-    for (const task of part.items) {
-      if (task.closedAt === null) continue;
-      const day = dayAt(task.closedAt);
-      byDay.set(day, [...(byDay.get(day) ?? []), task]);
-    }
+    all.push(...part.items);
     next = part.next;
   } while (next !== null);
+  return all;
+}
+
+/**
+ * The tasks done between two days, by the day they count on. A turn of one that repeats, marked as
+ * done later, counts on the day it was for: its card does not say so, but asking for that day does.
+ */
+export async function closedBetween(from: string, to: string): Promise<Map<string, TaskCard[]>> {
+  const all = await closedIn(from, to);
+  const counted = new Map<string, string>();
+  for (const day of new Set(all.map(lateFor))) {
+    if (day === null || day < from || day > to) continue;
+    for (const task of await closedIn(day, day))
+      if (lateFor(task) === day) counted.set(task.id, day);
+  }
+  const byDay = new Map<string, TaskCard[]>();
+  const done = all.flatMap((task) => (task.closedAt === null ? [] : { task, at: task.closedAt }));
+  for (const { task, at } of done.sort((one, other) => one.at.localeCompare(other.at))) {
+    const day = counted.get(task.id) ?? dayAt(at);
+    byDay.set(day, [...(byDay.get(day) ?? []), task]);
+  }
   return byDay;
 }
 
@@ -85,5 +101,5 @@ export async function monthsOf(year: string): Promise<DocCard[]> {
     months.push(...part.items.filter((one) => one.pageOf === year));
     next = part.next;
   } while (next !== null);
-  return months.sort((one, other) => (other.createdAt ?? "").localeCompare(one.createdAt ?? ""));
+  return newestFirst(months);
 }
