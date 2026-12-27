@@ -60,9 +60,22 @@ async function album(t: TestContext, before = "") {
     await (isBroken ? route.abort() : route.fulfill({ contentType: "image/png", body: DOT }));
   };
   await mine.ask(frame, "sheet.changed", turned(ALBUM));
-  await eventually(() => wanted.length > 0, "the first photos are asked for");
-  await frame.waitForTimeout(150);
-  return { mine, frame, days, box, wanted, waiting, answer, first: [...wanted] };
+  const inSight = () =>
+    frame.evaluate(() =>
+      [...document.querySelectorAll<HTMLImageElement>(".words img")]
+        .filter((one) => {
+          const { top, right, bottom, left } = one.getBoundingClientRect();
+          return top < innerHeight && bottom > 0 && left < innerWidth && right > 0;
+        })
+        .map((one) => Number(one.src.split("/").at(-1))),
+    );
+  const askedInSight = () =>
+    eventually(async () => {
+      const seen = await inSight();
+      return seen.length > 0 && seen.every((nth) => wanted.includes(nth));
+    }, "the photos on the screen are asked for");
+  await askedInSight();
+  return { mine, frame, days, box, wanted, waiting, answer, askedInSight, first: [...wanted] };
 }
 
 test("the photos out of sight come once those on the screen are in, the nearest first and a few at a time", async (t) => {
@@ -98,11 +111,10 @@ test("whoever goes to the end finds its photos before the ones left behind", asy
 });
 
 test("the photos of a day being corrected hold back none of the others", async (t) => {
-  const { days, box, waiting, answer } = await album(t);
+  const { days, box, waiting, answer, askedInSight } = await album(t);
   await days.nth(0).getByText("Trip").click();
   await box.waitFor();
-  await eventually(() => waiting.has(SECOND), "the next day is on the screen");
-  await days.nth(0).evaluate(() => new Promise((done) => setTimeout(done, 150)));
+  await askedInSight();
   const seen = [...waiting.keys()].filter((nth) => nth >= SECOND);
   for (const nth of seen) await answer(nth);
   await eventually(
