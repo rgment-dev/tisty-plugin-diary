@@ -27,7 +27,7 @@ export const entriesOf = (days: Readonly<Record<string, readonly Said[]>>): DocE
 
 export const said = {
   words: (text: string) => piece("words", text),
-  note: (text: string) => piece("note", text),
+  note: (text: string) => piece("note", text, { at: "2026-01-02 10:11" }),
   signed: (text: string) => piece("signed", text, { via: "Helper", at: "2026-01-01 10:00" }),
 };
 
@@ -40,11 +40,14 @@ export function month(first: Readonly<Record<string, readonly Said[]>>) {
     entries = entriesOf(next);
     turn += 1;
   };
+  // Tisty draws a note of a day on its own paper.
+  const inside = ({ kind, text }: DocPiece) =>
+    kind === "note"
+      ? `<blockquote class="callout" data-callout="idea" data-hue="pink" data-side="right"><p>${text.text}</p></blockquote>`
+      : `<p>${text.text}</p>`;
   const drawn = ({ entry, pieces }: DocEntry) => ({
     entry,
-    html: pieces
-      .map((one) => `<section data-entry="${one.entry}"><p>${one.text.text}</p></section>`)
-      .join(""),
+    html: pieces.map((one) => `<section data-entry="${one.entry}">${inside(one)}</section>`).join(""),
   });
   return {
     change,

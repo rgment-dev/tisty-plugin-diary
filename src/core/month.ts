@@ -70,6 +70,13 @@ export const weekdayOf = (day: string, language: string): string =>
 const monthOf = (day: string, language: string): string =>
   noon(day).toLocaleDateString(language, { month: "long" });
 
+/** When a note was stuck, as its paper says it. Its moment is on the clock of whoever wrote it, so it is not turned to this one. */
+export function stuckAt(moment: string, language: string): string {
+  const [day = "", time = ""] = moment.split(" ");
+  const said = noon(day).toLocaleDateString(language, { day: "numeric", month: "short" });
+  return time ? `${said} · ${time}` : said;
+}
+
 interface Title {
   readonly over: string;
   readonly big: string;

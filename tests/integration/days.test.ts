@@ -115,7 +115,7 @@ test("a day is corrected where it stands, and its notes stay under the box", asy
   await on(frame, "Windows");
   await days.nth(0).locator("[data-kind=words]").click();
   assert.equal(await box.inputValue(), "Rain\n\nDone");
-  assert.equal(await days.nth(0).locator("[data-kind=note]").isVisible(), true);
+  assert.equal(await days.nth(0).locator("[data-kind=note] blockquote").isVisible(), true);
   assert.equal(await days.nth(0).locator("[data-kind=words]").isVisible(), false);
   await box.fill("Snow");
   await box.press("Control+Enter");
@@ -238,7 +238,9 @@ test("a note or an entry someone signed is taken out once Tisty asked, and nothi
       },
     },
   });
-  const off = days.nth(0).getByRole("button", { name: "Remove this note" });
+  const paper = days.nth(0).locator("[data-kind=note] blockquote");
+  assert.equal(await paper.getAttribute("data-said"), "Jan 2 · 10:11");
+  const off = paper.getByRole("button", { name: "Remove this note" });
   await off.click();
   await eventually(() => asked(mine, "docs.deleteEntry").length === 1, "Tisty is asked");
   assert.equal(await off.count(), 1);

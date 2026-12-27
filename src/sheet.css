@@ -196,11 +196,13 @@ main {
   margin-top: 12px;
 }
 
-.words :is([data-kind="note"], [data-kind="signed"], blockquote:has(> .off)) {
+.words :is([data-kind="note"], blockquote:has(> .off)) {
   position: relative;
 }
 
+/* It floats beside the words after it, which would take its presses. */
 .words [data-kind="note"] {
+  z-index: 1;
   cursor: auto;
 }
 
@@ -252,12 +254,19 @@ main {
   opacity: 1;
 }
 
+.words [data-kind="signed"] .off {
+  position: static;
+  display: inline-grid;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
 .off:hover {
   background: var(--tisty-hover);
   color: var(--tisty-ink);
 }
 
-.still .off {
+.still .words .off {
   display: none;
 }
 

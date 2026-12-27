@@ -1,6 +1,6 @@
 import type { TaskCard } from "tisty-api";
 import { made, name, place, say } from "../../sdk/draw.ts";
-import { type Day, type Drawing, isWhole, weekdayOf } from "../core/month.ts";
+import { type Day, type Drawing, isWhole, stuckAt, weekdayOf } from "../core/month.ts";
 import type { Words } from "../words/index.ts";
 
 export interface DayActions {
@@ -69,7 +69,7 @@ export const dayRow =
     let isShown = false;
     let mayEdit = false;
 
-    const dress = (words: Words) => {
+    const dress = (words: Words, language: string) => {
       for (const [nth, part] of [...said.children].entries()) {
         const piece = day.entry.pieces[nth];
         if (!piece || !(part instanceof HTMLElement)) continue;
@@ -78,8 +78,15 @@ export const dayRow =
         const off = made("button", { type: "button", className: "off" }, "×");
         name(off, piece.kind === "note" ? words.unstick : words.strike);
         off.addEventListener("click", () => remove(day.key, nth));
-        // A note is narrower than the day, and its button goes on the note itself.
-        (part.querySelector("blockquote") ?? part).append(off);
+        if (piece.kind === "signed") {
+          // Beside the signature, since a note may float over the end of the line.
+          const signature = part.querySelector("p") ?? part;
+          signature.insertBefore(off, signature.querySelector(":scope > br"));
+          continue;
+        }
+        const paper = part.querySelector<HTMLElement>("blockquote");
+        if (paper && piece.at) paper.dataset.said = stuckAt(piece.at, language);
+        (paper ?? part).append(off);
       }
       for (const link of said.querySelectorAll<HTMLElement>("[data-link]")) {
         link.tabIndex = 0;
@@ -133,7 +140,7 @@ export const dayRow =
               made("section", { className: "as-written" }, text.text),
             ),
           );
-        dress(words);
+        dress(words, language);
       }
       place(right, [
         isEditing && editing ? editing.box : null,
