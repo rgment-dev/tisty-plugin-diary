@@ -32,6 +32,7 @@ const movesWithThePage = ({ entry }: Day, html: string) =>
 
 export function following({ show, tell }: Hears): Following {
   let now: Month | undefined;
+  let wanted: string | undefined;
   let isPlain = false;
   let reading = 0;
   let drawing = 0;
@@ -106,9 +107,18 @@ export function following({ show, tell }: Hears): Following {
   };
 
   return {
-    look: (id) => tried(id, (isMine) => read(id, isMine)),
+    look(id) {
+      wanted = id;
+      return tried(id, (isMine) => read(id, isMine));
+    },
     async redraw() {
       if (!now) return;
+      if (now.id !== wanted) {
+        // The page on its way is drawn for the light there is as it comes, and this one anew if it comes back.
+        now = undefined;
+        drawing += 1;
+        return;
+      }
       const { id, days } = now;
       await tried(id, () => draw(days.filter(({ entry }) => entry.pieces.length > 0)));
     },

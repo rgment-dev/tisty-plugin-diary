@@ -111,6 +111,8 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
   let isCounting = false;
   let countsAgain = false;
 
+  /** The month read, while it is the one the sheet is turned to. */
+  const here = () => (page.month?.id === page.sheet?.doc ? page.month : null);
   const dayOf = (key: string): Day | undefined => page.month?.days.find((one) => one.key === key);
   const countOf = ({ entry }: Day): number =>
     page.month?.days.filter((one) => one.entry.day === entry.day).length ?? 0;
@@ -130,8 +132,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
   /** Whether nothing goes with it: it is as it was opened, or its day says it already. */
   const isSpent = (one: Correcting): boolean =>
     one.text === one.was || (page.month?.id === one.doc && isSaid(dayOf(one.key), one.text));
-  const ready = (): readonly Day[] | null => {
-    const { month } = page;
+  const ready = (month: Month | null): readonly Day[] | null => {
     if (!month) return null;
     if (month.showsAll) return month.days;
     // What is over a day is drawn before it, so the line grows down and never moves under who reads it.
@@ -143,13 +144,15 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
   };
 
   const draw = () => {
-    const { sheet, month, editing } = page;
+    const { sheet } = page;
     if (!sheet) return;
+    const month = here();
+    const editing = month && page.editing;
     const day = editing ? target(editing) : undefined;
     const isChanged = editing !== null && clash(editing) !== undefined;
-    const isGone = editing !== null && month !== null && !day && !isChanged;
+    const isGone = editing !== null && !day && !isChanged;
     const isYear = page.months.length > 0 && month?.days.length === 0;
-    const days = ready();
+    const days = ready(month);
     screen.draw({
       sheet,
       all: month?.days ?? [],
@@ -172,9 +175,8 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     show(now) {
       page.month = now;
       const { editing } = page;
-      if (editing && editing.doc !== now.id) park(editing);
       // A box never changes inside: it stays with what was typed, or it closes.
-      else if (editing && !target(editing) && isSpent(editing)) return close(editing);
+      if (editing && !target(editing) && isSpent(editing)) return close(editing);
       draw();
     },
     tell(why) {
@@ -209,11 +211,11 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
   };
   /** Offers what waits aside, with what is found in the store as a page opens: later, it may be of a window still writing it. */
   const offer = async (isOpening: boolean) => {
-    const doc = page.month?.id;
+    const doc = here()?.id;
     if (doc === undefined) return;
     const had = new Set(page.aside.map(({ draft }) => draft));
     const left = await corrections.left(doc).catch(() => null);
-    if (left && page.month?.id === doc) {
+    if (left && here()?.id === doc) {
       const isLeft = new Set(left.map(({ draft }) => draft));
       // What another window let go is not here any more, and what was put aside while this was read is.
       const mine = page.aside.filter(
@@ -225,7 +227,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       page.aside = isOpening ? [...mine, ...left.filter(isNew)] : mine;
     }
     for (const one of page.aside) {
-      if (page.editing || page.month?.id !== doc || !page.sheet?.writable) return;
+      if (page.editing || here()?.id !== doc || !page.sheet?.writable) return;
       if (one.doc !== doc) continue;
       if (!isSpent(one)) return resume(one);
       void forget(one);
@@ -308,8 +310,8 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     }
     isCounting = false;
   };
-  const look = async (id: string, isUnlocked: boolean) => {
-    const isNew = page.month?.id !== id;
+  const look = async (id: string, isOpened: boolean) => {
+    const isNew = isOpened || page.month?.id !== id;
     const reading = month.look(id);
     if (page.sheet?.pageOfTitle === null)
       void monthsOf(id).then(
@@ -323,7 +325,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
         () => undefined,
       );
     await reading;
-    await Promise.all([recount(), (isNew || isUnlocked) && offer(true)]);
+    await Promise.all([recount(), isNew && offer(true)]);
   };
   const keep = () => {
     const one = page.editing;
@@ -339,9 +341,14 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
   return {
     turn(sheet) {
       const isUnlocked = page.sheet?.writable === false && sheet.writable;
+      const isTurned = page.sheet?.doc !== sheet.doc;
+      if (isTurned) {
+        page.months = [];
+        if (page.editing) park(page.editing);
+      }
       page.sheet = sheet;
       draw();
-      void look(sheet.doc, isUnlocked);
+      void look(sheet.doc, isTurned || isUnlocked);
     },
     wear(isDark) {
       draw();
@@ -406,7 +413,8 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
             return;
           }
           const { id, print } = page.month;
-          if ((await removed({ id, print, entry })).answer === "done") await month.look(id);
+          if ((await removed({ id, print, entry })).answer !== "done") return;
+          if (page.sheet?.doc === id) await month.look(id);
         },
         (why) => {
           page.why = saidOf(why) ?? words().notDone;
