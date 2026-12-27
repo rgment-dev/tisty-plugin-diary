@@ -2,6 +2,7 @@ import type { DocCard } from "tisty-api";
 import { each, made, place, say } from "../../sdk/draw.ts";
 import type { Day } from "../core/month.ts";
 import { type Around, type DayActions, dayRow } from "./day.ts";
+import { photosAhead } from "./photos.ts";
 
 export interface Shown extends Around {
   readonly over: string;
@@ -36,6 +37,7 @@ export function openPage(into: HTMLElement, writing: HTMLElement, actions: PageA
   const line = made("main");
   const rows = each<Day, HTMLElement, [Around]>(({ key }) => key, dayRow(actions));
   const months = each<DocCard, HTMLElement, []>(({ id }) => id, monthRow(actions.openMonth));
+  const bringPhotos = photosAhead(line);
   into.append(head, writing, trouble, line);
 
   return (now: Shown) => {
@@ -47,5 +49,6 @@ export function openPage(into: HTMLElement, writing: HTMLElement, actions: PageA
     say(empty, now.words.empty);
     const all = now.months ? months(now.months) : now.days && rows(now.days, now);
     place(line, all?.length === 0 ? [empty] : (all ?? []));
+    bringPhotos();
   };
 }
