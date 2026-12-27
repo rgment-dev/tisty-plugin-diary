@@ -4,7 +4,7 @@ import type { SheetChangedArgs } from "tisty-api";
 import { lookIn } from "../../sdk/simulated.mjs";
 import { asked, eventually, on, SHOWN, sheet, written } from "../diary.ts";
 
-const turned = (doc: string | null): SheetChangedArgs => ({
+const turned = (doc: string): SheetChangedArgs => ({
   doc,
   title: "December",
   pageOfTitle: "Diary 2026",
@@ -75,13 +75,9 @@ test("writing from another month, or from a closed day, takes the person to toda
   assert.equal(asked(mine, "docs.addEntry").length, 2);
   assert.equal(opened().length, 1);
 
-  await mine.ask(frame, "sheet.changed", turned(null));
-  await keep("Three");
-  await eventually(() => opened().length === 2, "today's page is opened from a closed day");
-
   await mine.ask(frame, "sheet.changed", turned(SHOWN));
-  await keep("Four");
-  await eventually(() => opened().length === 3, "today's page is opened from another month");
+  await keep("Three");
+  await eventually(() => opened().length === 2, "today's page is opened from another month");
 });
 
 test("the page wears Tisty's colours and language, and changes with them without losing the words", async (t) => {

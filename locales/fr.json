@@ -3,6 +3,7 @@
   "description": "Montre ton journal jour par jour, où tu écris, corriges et colles de courtes notes. Pour cela, il lit tout ce que tu y as écrit. Tes journées restent en Markdown sur ton ordinateur. Il ne se connecte jamais à Internet.",
   "keywords": ["journal intime", "jour", "notes", "quotidien"],
   "about": "Écris ce qui s'est passé aujourd'hui juste au-dessus de tes journées, ou colle une courte note sur la journée. Clique sur une journée pour la corriger. La capture rapide a aussi un mode Journal.\n\nTisty garde tes journées en Markdown. Cette extension les lit pour les montrer et te laisser les corriger, et Tisty te demande avant de retirer quoi que ce soit. Si tu la désactives, elles restent où elles sont.\n\nElle ne se connecte jamais à Internet.",
+  "sheets": { "diary": "Journal" },
   "captures": {
     "day": {
       "title": "Journal",

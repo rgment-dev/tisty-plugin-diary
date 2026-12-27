@@ -3,6 +3,7 @@
   "description": "Muestra tu diario día por día, donde escribes, corriges y pegas notas cortas. Para eso lee todo lo que escribiste en él. Tus días siguen siendo Markdown en tu equipo. No se conecta a internet.",
   "keywords": ["bitácora", "día", "notas", "diario personal"],
   "about": "Escribe lo que pasó hoy justo encima de tus días, o pega una nota corta en el día. Haz clic en un día para corregirlo. La captura rápida también tiene un modo Diario.\n\nTisty guarda tus días como Markdown. Este complemento los lee para mostrarlos y dejarte corregirlos, y Tisty te pregunta antes de quitar algo. Si lo apagas, se quedan donde están.\n\nNunca se conecta a internet.",
+  "sheets": { "diary": "Diario" },
   "captures": {
     "day": { "title": "Diario", "hint": "¿Qué pasó hoy?", "to": "la página de hoy de tu diario" }
   },

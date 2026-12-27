@@ -214,7 +214,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     turn(sheet) {
       page.sheet = sheet;
       draw();
-      if (sheet.doc) void look(sheet.doc);
+      void look(sheet.doc);
     },
     wear(isDark) {
       draw();

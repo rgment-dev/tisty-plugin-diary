@@ -46,7 +46,13 @@
     { "id": "docs.locked", "required": false, "why": "Show the months you locked too." }
   ],
   "contributes": {
-    "sheets": [{ "kind": "diary", "entry": "sheet.html", "layout": "own" }],
+    "sheets": [
+      {
+        "kind": "diary",
+        "entry": "sheet.html",
+        "row": { "title": "Diary", "icon": "book-heart" }
+      }
+    ],
     "captures": [
       {
         "id": "day",
