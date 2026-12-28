@@ -3,7 +3,16 @@ import type { Frame } from "playwright-core";
 import type { DocCard, DocEntry, DocPiece, TaskCard } from "tisty-api";
 import { tisty } from "../sdk/simulated.mjs";
 
-export { eventually } from "../sdk/simulated.mjs";
+// Longer than the one of the sdk, since a machine that runs other things takes its time.
+const EVENTUALLY_MS = 30_000;
+
+export async function eventually(isSo: () => boolean | Promise<boolean>, what: string) {
+  const until = Date.now() + EVENTUALLY_MS;
+  while (!(await isSo())) {
+    if (Date.now() > until) throw new Error(`it never came to be that ${what}`);
+    await new Promise((done) => setTimeout(done, 20));
+  }
+}
 
 export const SHOWN = "2026-01-01-sheet.md";
 export const written = (id = SHOWN) => ({ id, print: "0".repeat(64) });

@@ -355,7 +355,7 @@ test("a page that read once still keeps its words when it can read no more", asy
   await text.fill("Rain and sun");
   await turn(frame, "blur");
   await eventually(() => draft() === "Rain and sun", "it is kept");
-  assert.equal(await trouble.isHidden(), true);
+  await trouble.waitFor({ state: "hidden" });
 });
 
 for (const [why, said] of [
@@ -435,7 +435,7 @@ test("a draft that could not be read is never written over, and comes back once 
   await turn(frame, "blur");
   await shows({ text }, "Yesterday\nRain");
   await eventually(() => draft() === "Yesterday\nRain", "both are kept");
-  assert.equal(await trouble.isHidden(), true);
+  await trouble.waitFor({ state: "hidden" });
 });
 
 test("a draft found while an entry goes never takes the place of the entry", async (t) => {

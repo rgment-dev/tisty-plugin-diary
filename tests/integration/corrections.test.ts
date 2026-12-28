@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { refuses } from "../../sdk/simulated.mjs";
 import { en } from "../../src/words/en.ts";
-import { asked, eventually, month, SHOWN, said, sheet } from "../diary.ts";
+import { type Answers, asked, eventually, month, SHOWN, said, sheet } from "../diary.ts";
 
 const DAYS = {
   "2026-01-02": [said.words("Rain")],
@@ -265,10 +265,18 @@ test("without its store, or with something else in it, a day is corrected all th
   }
 });
 
+/** Two windows on the same month, both past looking for what was left there. */
+async function twoWindows(t: TestContext, answers: Answers) {
+  const [one, other] = [await sheet(t, { answers }), await sheet(t, { answers })];
+  for (const { mine } of [one, other])
+    await eventually(() => asked(mine, "store.list").length >= 2, "it looks for what was left");
+  return [one, other] as const;
+}
+
 test("what two windows write over a day is kept apart", async (t) => {
   const store = new Map<string, unknown>();
   const answers = { ...month(DAYS).answers, ...storeIn(store) };
-  const [one, other] = [await sheet(t, { answers }), await sheet(t, { answers })];
+  const [one, other] = await twoWindows(t, answers);
   for (const [{ days, box, mine, frame }, text] of [
     [one, "Snow"],
     [other, "Hail"],
@@ -285,7 +293,7 @@ test("what two windows write over a day is kept apart", async (t) => {
 test("a day that closes does not bring here what another window is writing", async (t) => {
   const store = new Map<string, unknown>();
   const answers = { ...month(DAYS).answers, ...storeIn(store) };
-  const [one, other] = [await sheet(t, { answers }), await sheet(t, { answers })];
+  const [one, other] = await twoWindows(t, answers);
   await one.days.nth(1).locator(".words").click();
   await one.box.fill("Snow");
   await eventually(() => textsIn(store).join() === "Snow", "it is kept");
