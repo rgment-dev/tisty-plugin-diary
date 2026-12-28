@@ -2,6 +2,7 @@ import type { TaskCard } from "tisty-api";
 import { made, name, place, say } from "../../sdk/draw.ts";
 import { type Day, type Drawing, isWhole, saysOf, stuckAt, weekdayOf } from "../core/month.ts";
 import type { Words } from "../words/index.ts";
+import { nodesOf } from "./nodes.ts";
 
 export interface DayActions {
   edit(day: Day): void;
@@ -33,9 +34,7 @@ const looksAlike = (was: Drawing | undefined, now: Drawing | undefined): boolean
 
 /** Gives the links on the screen the numbers they have now, and leaves all else as it is. */
 function renumber(shown: HTMLElement, html: string) {
-  const now = made("template");
-  now.innerHTML = html;
-  const next = now.content.querySelectorAll<HTMLElement>("[data-link]");
+  const next = nodesOf(html).querySelectorAll<HTMLElement>("[data-link]");
   for (const [nth, link] of shown.querySelectorAll<HTMLElement>("[data-link]").entries())
     link.dataset.link = next[nth]?.dataset.link;
 }
@@ -158,7 +157,7 @@ export const dayRow =
       if (!isSame) {
         written = says;
         spoken = language;
-        if (next) said.innerHTML = next.html;
+        if (next) said.replaceChildren(document.importNode(nodesOf(next.html), true));
         else
           said.replaceChildren(
             ...day.entry.pieces.map(({ text }) =>
