@@ -4,7 +4,7 @@ import type { Route } from "playwright-core";
 import { eventually, month, said, sheet } from "../diary.ts";
 
 const MANY = 16;
-const AT_ONCE = 4;
+const AT_ONCE = 2;
 const DOT = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",
@@ -85,7 +85,7 @@ test("the photos out of sight come once those on the screen are in, the nearest 
   await eventually(() => waiting.size === AT_ONCE, "a few more come");
   await frame.waitForTimeout(150);
   const from = first.length;
-  assert.deepEqual([...waiting.keys()].sort((a, b) => a - b), [from, from + 1, from + 2, from + 3]);
+  assert.deepEqual([...waiting.keys()].sort((a, b) => a - b), [from, from + 1]);
   // One that fails gives its place to the next as well.
   await answer(from, true);
   await eventually(() => wanted.length === from + AT_ONCE + 1, "the next comes");

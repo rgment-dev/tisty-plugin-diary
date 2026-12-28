@@ -1,5 +1,5 @@
-/** How many come at once: more would leave the ones the person goes to behind the rest. */
-const AT_ONCE = 4;
+/** How many come at once: with more, whatever the person opens next waits behind them. */
+const AT_ONCE = 2;
 
 /** How far a photo is from what is on the screen, or 0 when it is there. */
 const farOf = (photo: HTMLElement): number => {
