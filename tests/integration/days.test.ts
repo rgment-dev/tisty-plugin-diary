@@ -189,7 +189,7 @@ test("a day left as it was closes with Escape or a press elsewhere, and one with
 test("a note or an entry someone signed is taken out once Tisty asked, and nothing goes after a no", async (t) => {
   const kept = month(DAYS);
   let answer: "done" | "declined" = "declined";
-  const { mine, days } = await sheet(t, {
+  const { mine, frame, days } = await sheet(t, {
     answers: {
       ...kept.answers,
       "docs.deleteEntry": () => {
@@ -205,12 +205,9 @@ test("a note or an entry someone signed is taken out once Tisty asked, and nothi
   await eventually(() => asked(mine, "docs.deleteEntry").length === 1, "Tisty is asked");
   assert.equal(await off.count(), 1);
   answer = "done";
-  // A press while the no is on its way does nothing.
-  await eventually(async () => {
-    if (asked(mine, "docs.deleteEntry").length === 2) return true;
-    await days.nth(0).getByRole("button", { name: "Delete this entry" }).click();
-    return false;
-  }, "Tisty is asked again");
+  // A press while the no is on its way does nothing, and what is asked after it is answered after it.
+  await mine.ask(frame, "ping", {});
+  await days.nth(0).getByRole("button", { name: "Delete this entry" }).click();
   await eventually(async () => (await off.count()) === 0, "what went is not shown");
   assert.deepEqual(
     argsOf(asked(mine, "docs.deleteEntry")).map((one) => (one as { entry: string }).entry),
