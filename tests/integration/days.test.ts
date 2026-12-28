@@ -479,10 +479,7 @@ test("a day with a note is emptied of all its words at once, and its note stays"
   answer = "done";
   await keep.click();
   await box.waitFor({ state: "detached" });
-  await eventually(
-    async () => (await days.nth(0).locator("[data-kind=words], [data-kind=signed]").count()) === 0,
-    "its words are not shown",
-  );
+  assert.equal(await days.nth(0).locator("[data-kind=words], [data-kind=signed]").count(), 0);
   assert.equal(await days.nth(0).locator("[data-kind=note]").count(), 1);
   assert.deepEqual(asked(mine, "docs.deleteEntry")[1]?.args, {
     id: SHOWN,
@@ -491,6 +488,83 @@ test("a day with a note is emptied of all its words at once, and its note stays"
     keepNotes: true,
   });
   assert.equal(asked(mine, "docs.updateEntry").length, 0);
+});
+
+for (const [what, text] of [
+  ["emptied", ""],
+  ["corrected", "Snow"],
+] as const)
+  test(`the words of a day just ${what} are not back while the month is read again`, async (t) => {
+    const kept = month(DAYS);
+    const readings: PromiseWithResolvers<void>[] = [];
+    let isKept = false;
+    const done = () => {
+      kept.change({ ...DAYS, "2026-01-02": [...(text ? [said.words(text)] : []), said.note("Bread")] });
+      isKept = true;
+      return kept.print();
+    };
+    const { mine, frame, days, box, keep } = await sheet(t, {
+      answers: {
+        ...kept.answers,
+        "docs.listEntries": async () => {
+          if (isKept) {
+            const reading = Promise.withResolvers<void>();
+            readings.push(reading);
+            await reading.promise;
+          }
+          return kept.answers["docs.listEntries"]();
+        },
+        "docs.deleteEntry": () => ({ answer: "done" as const, print: done() }),
+        "docs.updateEntry": () => ({ id: SHOWN, print: done() }),
+      },
+    });
+    t.after(() => {
+      for (const { resolve } of readings) resolve();
+    });
+    const old = days.nth(0).getByText("Rain");
+    await old.click();
+    await box.fill(text);
+    await keep.click();
+    await eventually(() => readings.length === 1, "it is read again");
+    await mine.ask(frame, "sheet.changed", {
+      doc: SHOWN,
+      title: "January",
+      pageOfTitle: "Diary 2026",
+      today: "2026-01-02",
+      writable: true,
+    });
+    await eventually(() => readings.length === 2, "Tisty tells of it, and it is read once more");
+    // The first one is late by now: the box waits for the last.
+    readings[0]?.resolve();
+    await frame.waitForTimeout(200);
+    assert.equal(await old.isVisible(), false);
+    assert.equal(await box.inputValue(), text);
+    assert.equal(await box.isEditable(), false);
+    readings[1]?.resolve();
+    await box.waitFor({ state: "detached" });
+    assert.equal(await old.count(), 0);
+    assert.equal(await days.nth(0).getByText("Snow").count(), text ? 1 : 0);
+  });
+
+test("a day just kept closes though the month cannot be read again", async (t) => {
+  const kept = month(DAYS);
+  let isKept = false;
+  const { days, box, keep, over } = await sheet(t, {
+    answers: {
+      ...kept.answers,
+      "docs.listEntries": () =>
+        isKept ? refuses("failed")() : kept.answers["docs.listEntries"](),
+      "docs.updateEntry": () => {
+        isKept = true;
+        return { id: SHOWN, print: "1".repeat(64) };
+      },
+    },
+  });
+  await days.nth(0).getByText("Rain").click();
+  await box.fill("Snow");
+  await keep.click();
+  await box.waitFor({ state: "detached" });
+  assert.equal(await over.textContent(), saidOf("failed"));
 });
 
 test("a day with a note that cannot be emptied says why, and keeps its box", async (t) => {

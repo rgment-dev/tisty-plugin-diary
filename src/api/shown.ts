@@ -12,10 +12,10 @@ export interface Month {
 }
 
 export interface Following {
-  /** Reads the page again, and draws what it says when that is not what is shown. */
-  look(id: string): Promise<void>;
-  /** Draws it all once more, as when the light goes. */
-  redraw(): Promise<void>;
+  /** Reads the page again, and draws what it says when that is not what is shown. False when a later one took its place. */
+  look(id: string): Promise<boolean>;
+  /** Draws it all once more, as when the light goes. False when a later reading took its place. */
+  redraw(): Promise<boolean>;
 }
 
 interface Hears {
@@ -97,13 +97,17 @@ export function following({ show, tell }: Hears): Following {
     for (let left = TRIES; left > 0 && isMine(); left -= 1) {
       try {
         await doing(isMine);
-        return;
+        break;
       } catch (why) {
-        if (!isMine()) return;
-        if (left === 1 || !(why instanceof Refused) || why.why !== "changed") return tell(why);
+        if (!isMine()) break;
+        if (left === 1 || !(why instanceof Refused) || why.why !== "changed") {
+          tell(why);
+          break;
+        }
         doing = (still) => read(id, still);
       }
     }
+    return isMine();
   };
 
   return {
@@ -112,15 +116,15 @@ export function following({ show, tell }: Hears): Following {
       return tried(id, (isMine) => read(id, isMine));
     },
     async redraw() {
-      if (!now) return;
+      if (!now) return false;
       if (now.id !== wanted) {
         // The page on its way is drawn for the light there is as it comes, and this one anew if it comes back.
         now = undefined;
         drawing += 1;
-        return;
+        return false;
       }
       const { id, days } = now;
-      await tried(id, () => draw(days.filter(({ entry }) => entry.pieces.length > 0)));
+      return tried(id, () => draw(days.filter(({ entry }) => entry.pieces.length > 0)));
     },
   };
 }
