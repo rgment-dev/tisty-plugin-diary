@@ -205,7 +205,12 @@ test("a note or an entry someone signed is taken out once Tisty asked, and nothi
   await eventually(() => asked(mine, "docs.deleteEntry").length === 1, "Tisty is asked");
   assert.equal(await off.count(), 1);
   answer = "done";
-  await days.nth(0).getByRole("button", { name: "Delete this entry" }).click();
+  // A press while the no is on its way does nothing.
+  await eventually(async () => {
+    if (asked(mine, "docs.deleteEntry").length === 2) return true;
+    await days.nth(0).getByRole("button", { name: "Delete this entry" }).click();
+    return false;
+  }, "Tisty is asked again");
   await eventually(async () => (await off.count()) === 0, "what went is not shown");
   assert.deepEqual(
     argsOf(asked(mine, "docs.deleteEntry")).map((one) => (one as { entry: string }).entry),
@@ -474,7 +479,10 @@ test("a day with a note is emptied of all its words at once, and its note stays"
   answer = "done";
   await keep.click();
   await box.waitFor({ state: "detached" });
-  assert.equal(await days.nth(0).locator("[data-kind=words], [data-kind=signed]").count(), 0);
+  await eventually(
+    async () => (await days.nth(0).locator("[data-kind=words], [data-kind=signed]").count()) === 0,
+    "its words are not shown",
+  );
   assert.equal(await days.nth(0).locator("[data-kind=note]").count(), 1);
   assert.deepEqual(asked(mine, "docs.deleteEntry")[1]?.args, {
     id: SHOWN,
@@ -656,7 +664,12 @@ test("a second press on Keep or Cancel does nothing more, and what was typed is 
   });
   const cancel = frame.getByRole("button", { name: "Cancel" });
   for (const button of [keep, cancel]) {
-    await days.nth(1).locator(".words").click();
+    // A press while the last one is still being kept opens nothing.
+    await eventually(async () => {
+      if ((await box.count()) === 1) return true;
+      await days.nth(1).locator(".words").click();
+      return false;
+    }, "the box is open");
     await box.fill("Snow and ice");
     await mine.ask(frame, "ping", {});
     await button.dblclick();
