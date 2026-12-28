@@ -73,6 +73,8 @@ interface Page {
   months: readonly DocCard[];
   closed: ReadonlyMap<string, readonly TaskCard[]>;
   editing: Correcting | null;
+  /** The print of the month whose day Tisty just kept: its box stays until another is read, or the old words would be back for a moment. */
+  keptOver: string | null;
   /** What was left halfway and is not in the box, each with its draft. */
   aside: readonly Touched[];
   /** Whether a day is being kept, or the person is being asked about one. */
@@ -95,6 +97,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     months: [],
     closed: new Map(),
     editing: null,
+    keptOver: null,
     aside: [],
     isBusy: false,
     why: "",
@@ -111,6 +114,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
   let isCounting = false;
   let countsAgain = false;
 
+  const isBusy = () => page.isBusy || page.keptOver !== null;
   /** The month read, while it is the one the sheet is turned to. */
   const here = () => (page.month?.id === page.sheet?.doc ? page.month : null);
   const dayOf = (key: string): Day | undefined => page.month?.days.find((one) => one.key === key);
@@ -162,7 +166,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       drawings: month?.drawings ?? new Map(),
       editing: editing?.key ?? null,
       isChanged,
-      isBusy: page.isBusy,
+      isBusy: isBusy(),
       why: page.why,
       whyNotKept:
         page.whyNotKept ||
@@ -175,6 +179,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     show(now) {
       page.month = now;
       const { editing } = page;
+      if (page.keptOver !== null && now.print !== page.keptOver) return close(editing);
       // A box never changes inside: it stays with what was typed, or it closes.
       if (editing && !target(editing) && isSpent(editing)) return close(editing);
       draw();
@@ -204,6 +209,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
   /** Takes the box off the screen, and what was typed in it waits in its draft. */
   const park = (one: Correcting) => {
     page.editing = null;
+    page.keptOver = null;
     page.whyNotKept = "";
     if (!isTouched(one)) return;
     if (one.text === one.was) return void forget(one);
@@ -249,6 +255,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     if (!mine) return;
     if (mine === page.editing) {
       page.editing = null;
+      page.keptOver = null;
       page.whyNotKept = "";
     }
     draw();
@@ -256,6 +263,10 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     else void offer(false);
   };
 
+  /** Waits for a reading. The last one closes the box of the day just kept, though it failed or found nothing new. */
+  const until = async (reading: Promise<boolean>) => {
+    if ((await reading) && page.keptOver !== null) close(page.editing);
+  };
   const keepIt = async (one: Correcting | null) => {
     const { month: now } = page;
     if (!one || page.editing?.box !== one.box || !now) return;
@@ -266,12 +277,18 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     const at = { id: now.id, print: now.print, entry: next.entry };
     if (next.does === "write") await corrected(at, next.text);
     else if ((await removed(at, next.keepNotes)).answer !== "done") return;
-    close(one);
-    if (page.sheet?.doc === now.id) await month.look(now.id);
+    const mine = still(one);
+    if (isTouched(mine)) void forget(mine);
+    if (page.sheet?.doc !== now.id) return;
+    if (mine && mine === page.editing) {
+      page.editing = { ...mine, draft: null };
+      page.keptOver = now.print;
+    }
+    await until(month.look(now.id));
   };
   // What moved elsewhere in the page is no reason to say no: it is read again, and asked once more.
   const once = async (work: () => Promise<void>, refused: (why: unknown) => void) => {
-    if (page.isBusy) return;
+    if (isBusy()) return;
     page.isBusy = true;
     page.whyNotKept = "";
     page.why = "";
@@ -312,7 +329,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
   };
   const look = async (id: string, isOpened: boolean) => {
     const isNew = isOpened || page.month?.id !== id;
-    const reading = month.look(id);
+    const reading = until(month.look(id));
     if (page.sheet?.pageOfTitle === null)
       void monthsOf(id).then(
         (months) => {
@@ -352,12 +369,12 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     },
     wear(isDark) {
       draw();
-      if (wasDark !== undefined && wasDark !== isDark) void month.redraw();
+      if (wasDark !== undefined && wasDark !== isDark) void until(month.redraw());
       wasDark = isDark;
     },
     edit(day) {
       const { editing, month: now } = page;
-      if (page.isBusy || !now) return false;
+      if (isBusy() || !now) return false;
       if (editing) park(editing);
       const left = page.aside.find((one) => one.doc === now.id && one.key === day.key);
       if (left && !isSpent(left)) {
@@ -390,16 +407,16 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     keepMine() {
       const { editing } = page;
       const day = editing && clash(editing);
-      if (!editing || !day || page.isBusy) return;
+      if (!editing || !day || isBusy()) return;
       page.editing = { ...editing, was: wordsOf(day) };
       keep();
     },
     cancel() {
-      if (!page.isBusy) close(page.editing);
+      if (!isBusy()) close(page.editing);
     },
     leaveAlone() {
       const { editing } = page;
-      if (editing && !page.isBusy && editing.text === editing.was) close(editing);
+      if (editing && !isBusy() && editing.text === editing.was) close(editing);
     },
     remove(key, nth) {
       const was = dayOf(key)?.entry.pieces[nth];
