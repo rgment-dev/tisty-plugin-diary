@@ -140,7 +140,12 @@ main {
   cursor: pointer;
 }
 
-.month:hover {
+.month:disabled {
+  color: inherit;
+  cursor: default;
+}
+
+.month:enabled:hover {
   background: var(--tisty-hover);
 }
 
@@ -355,15 +360,18 @@ main {
   color: var(--tisty-faint);
 }
 
+.closed li > * {
+  color: var(--tisty-soft);
+  text-decoration: line-through;
+  text-decoration-color: var(--tisty-hair);
+}
+
 .closed li button {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--tisty-soft);
   font: inherit;
   text-align: left;
-  text-decoration: line-through;
-  text-decoration-color: var(--tisty-hair);
   cursor: pointer;
 }
 

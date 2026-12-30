@@ -57,8 +57,7 @@ test("an entry the person did not let it write stays in the box, which says why"
 
 test("an entry is kept and nothing breaks when Tisty will not open today's page", async (t) => {
   const { mine, frame, text, send, trouble } = await sheet(t, {
-    without: ["ui.open"],
-    answers: { "docs.addEntry": written("today") },
+    answers: { "docs.addEntry": written("today"), "ui.open": refuses("denied") },
   });
   const errors = errorsOf(frame);
   await text.fill("It rained");

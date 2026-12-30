@@ -281,6 +281,37 @@ test("the tasks done on a day fold under it, and one opens with a press", async 
   assert.deepEqual(asked(mine, "ui.open")[0]?.args, { kind: "task", id: "b" });
 });
 
+test("without ui.open, tasks and links are only read, and writing today asks to open nothing", async (t) => {
+  const at = new Date(2026, 0, 1, 9).toISOString();
+  const kept = month(DAYS);
+  const { mine, frame, days, text, send } = await sheet(t, {
+    without: ["ui.open"],
+    answers: {
+      ...kept.answers,
+      "tasks.list": { items: [taskOf("a", "Cook", at)], next: null },
+      "docs.addEntry": { id: "other", print: kept.print() },
+      "docs.draw": (args) => ({
+        items: kept.answers["docs.draw"](args).items.map(({ entry, html }) => ({
+          entry,
+          html: html.replace("Sun", `<a data-link="${entry}">Sun</a>`),
+        })),
+        next: null,
+      }),
+    },
+  });
+  await days.nth(1).locator("summary").click();
+  await days.nth(1).getByText("Cook").waitFor();
+  assert.equal(await days.nth(1).getByRole("button", { name: "Cook" }).count(), 0);
+  await frame.locator("[data-link]").first().click();
+  assert.equal(await frame.getByRole("link").count(), 0);
+  await text.fill("It rained");
+  await send.click();
+  await frame.locator("textarea:placeholder-shown").waitFor();
+  await frame.waitForTimeout(100);
+  for (const method of ["ui.open", "docs.openLink"] as const)
+    assert.equal(asked(mine, method).length, 0, method);
+});
+
 test("without the tasks, or when they cannot be read, the days are shown all the same", async (t) => {
   const without = await sheet(t, { without: ["tasks.read"], answers: month(DAYS).answers });
   await eventually(async () => (await without.days.count()) === 2, "the days are shown");
@@ -371,6 +402,8 @@ test("a year opens its newest month, and shows them all where it may not", async
   await eventually(async () => (await months.count()) === 2, "its months are shown");
   assert.deepEqual(await months.allTextContents(), ["Diciembre", "November"]);
   assert.equal(await kept.over.isHidden(), true);
+  assert.equal(await months.first().isDisabled(), true);
+  assert.equal(asked(kept.mine, "ui.open").length, 0);
 
   const none = await sheet(t, {
     answers: { "docs.list": { items: [cardOf("notes", "Notes")], next: null } },
