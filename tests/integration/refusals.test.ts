@@ -41,7 +41,9 @@ test("an entry that failed for no reason to tell is still there, and the box say
 });
 
 test("an entry the person did not let it write stays in the box, which says why", async (t) => {
-  const { mine, text, send, trouble, frame } = await sheet(t, { without: ["docs.write"] });
+  const { mine, text, send, trouble, frame } = await sheet(t, {
+    answers: { "docs.addEntry": refuses("denied") },
+  });
   const errors = errorsOf(frame);
   await text.fill("It rained");
   await send.click();
