@@ -1,5 +1,5 @@
-import { call } from "../../sdk/bridge.ts";
 import { asDraft, type Draft, isSame, joinedTo, woven } from "../core/draft.ts";
+import { store } from "./store.ts";
 
 const PAUSE_MS = 700;
 // Typing with no pause is kept all the same, as Tisty keeps a document.
@@ -40,9 +40,9 @@ const urging = () => {
   return { urge, urged };
 };
 
-const at = async (key: string) => asDraft((await call("store.get", { key })).value);
+const at = async (key: string) => asDraft(await store.get(key));
 const keep = (key: string, draft: Draft) =>
-  draft ? call("store.set", { key, value: draft }) : call("store.delete", { key });
+  draft ? store.set(key, draft) : store.delete(key);
 
 export function drafts(screen: Screen): Drafts {
   // Nothing is written over what was kept until it was read once.
@@ -70,7 +70,7 @@ export function drafts(screen: Screen): Drafts {
     if (!isSame(next, mine)) screen.show(next);
   };
   const join = async () => {
-    const { items } = await call("store.list", {});
+    const items = await store.list();
     const others = items.filter((one) => one.startsWith(`${KEY}-`) && one !== own);
     for (const key of others.filter((one) => !joined.includes(one))) {
       const left = await at(key);

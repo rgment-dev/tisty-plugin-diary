@@ -13,6 +13,7 @@ export const en = {
   cancel: "Cancel",
   dayWords: "This day's words",
   empty: "What you write today shows up here",
+  emptyToRead: "This page has no days yet",
   unstick: "Remove this note",
   strike: "Delete this entry",
   closed: (many: number) => (many === 1 ? "1 task closed" : `${many} tasks closed`),
