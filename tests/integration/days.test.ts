@@ -255,6 +255,27 @@ test("without the permission to write, the days are there to read and nothing of
     assert.deepEqual(asked(mine, method), []);
 });
 
+test("without the permission to write, an empty page does not say to write", async (t) => {
+  const mine = await tisty(t, { without: ["docs.write"], answers: month({}).answers });
+  const frame = await mine.open("sheet.html");
+  await frame.locator(".empty").waitFor();
+  assert.equal(await frame.locator(".empty").textContent(), en.emptyToRead);
+});
+
+test("without the place to keep it, a day is corrected as ever and asks the store for nothing", async (t) => {
+  const { mine, frame, days, box } = await sheet(t, {
+    without: ["store.own"],
+    answers: month(DAYS).answers,
+  });
+  await days.nth(1).locator(".words").click();
+  await box.fill("Snow");
+  await frame.waitForTimeout(900);
+  assert.equal(await frame.getByText(en.dayDraftLost).count(), 0);
+  assert.equal(await box.inputValue(), "Snow");
+  for (const method of ["store.list", "store.get", "store.set", "store.delete"] as const)
+    assert.equal(asked(mine, method).length, 0, method);
+});
+
 test("the tasks done on a day fold under it, and one opens with a press", async (t) => {
   const at = new Date(2026, 0, 1, 9).toISOString();
   const { mine, days } = await sheet(t, {

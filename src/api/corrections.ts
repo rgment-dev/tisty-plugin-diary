@@ -1,4 +1,4 @@
-import { call } from "../../sdk/bridge.ts";
+import { store } from "./store.ts";
 
 const PAUSE_MS = 700;
 // Typing with no pause is kept all the same, as Tisty keeps a document.
@@ -49,10 +49,10 @@ function asTouched(doc: string, draft: string, kept: unknown): Touched | undefin
 }
 
 const keep = ({ draft, key, of, was, text }: Touched) =>
-  call("store.set", { key: draft, value: { key, of, was, text } });
+  store.set(draft, { key, of, was, text });
 // What stays is offered again the next time, which loses nothing.
 const forget = (draft: string) =>
-  call("store.delete", { key: draft }).then(
+  store.delete(draft).then(
     () => undefined,
     () => undefined,
   );
@@ -104,10 +104,10 @@ export function correctionsIn(notKept: (draft: string) => void): Corrections {
     async left(doc) {
       await last;
       const start = `${START}${doc} `;
-      const { items } = await call("store.list", {});
+      const items = await store.list();
       const all = [...unkept.values()].filter((one) => one.doc === doc);
       for (const draft of items.filter((one) => one.startsWith(start) && !unkept.has(one))) {
-        const one = asTouched(doc, draft, (await call("store.get", { key: draft })).value);
+        const one = asTouched(doc, draft, await store.get(draft));
         if (one) all.push(one);
       }
       return all;

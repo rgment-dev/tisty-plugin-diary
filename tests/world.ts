@@ -209,7 +209,7 @@ export async function plugin() {
       );
     },
   };
-  const data = { kind: "hello", page: "sheet", look: LOOK };
+  const data = { kind: "hello", page: "sheet", look: LOOK, permissions: ["store.own"] };
   for (const hear of heard) hear({ source: TOP, data, ports: [port] });
   return daysOn;
 }

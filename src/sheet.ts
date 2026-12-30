@@ -115,6 +115,7 @@ function lineOfDays(readsTasks: boolean): Days {
           today: sheet.today,
           writable: sheet.writable,
           opens,
+          mayWrite,
           editing: editing === null ? null : { key: editing, box: correcting.place, isChanged },
         });
       },

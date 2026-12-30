@@ -11,6 +11,7 @@ export const es: Words = {
   cancel: "Cancelar",
   dayWords: "Las palabras de este día",
   empty: "Lo que escribas hoy aparece aquí",
+  emptyToRead: "Esta página todavía no tiene días",
   unstick: "Quitar esta nota",
   strike: "Borrar esta entrada",
   closed: (many) => (many === 1 ? "1 tarea cerrada" : `${many} tareas cerradas`),

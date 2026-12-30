@@ -381,8 +381,23 @@ for (const [why, said] of [
   });
 }
 
-test("without the place to keep it, the diary is written as ever and says nothing of it", async (t) => {
+test("without the place to keep it, the diary is written as ever and asks the store for nothing", async (t) => {
   const { mine, frame, text, send, trouble } = await sheet(t, { without: ["store.own"] });
+  await text.fill("Rain");
+  await frame.waitForTimeout(900);
+  assert.equal(await trouble.isHidden(), true);
+  await send.click();
+  await frame.locator("textarea:placeholder-shown").waitFor();
+  assert.equal(asked(mine, "docs.addEntry").length, 1);
+  for (const method of ["store.list", "store.get", "store.set", "store.delete"] as const)
+    assert.equal(asked(mine, method).length, 0, method);
+});
+
+test("when the store is denied, the diary is written as ever and says nothing of it", async (t) => {
+  const no = refuses("denied");
+  const { mine, frame, text, send, trouble } = await sheet(t, {
+    answers: { "store.list": no, "store.get": no, "store.set": no, "store.delete": no },
+  });
   await text.fill("Rain");
   await eventually(() => asked(mine, "store.get").length > 1, "it is tried");
   await frame.waitForTimeout(100);
