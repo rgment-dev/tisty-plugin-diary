@@ -4,7 +4,7 @@ import type { TaskCard } from "tisty-api";
 import { lookIn, refuses } from "../../sdk/simulated.mjs";
 import { en } from "../../src/words/en.ts";
 import { es } from "../../src/words/es.ts";
-import { type Answers, asked, cardOf, eventually, month, on, SHOWN, said, saidOf, sheet, taskOf } from "../diary.ts";
+import { type Answers, asked, cardOf, eventually, month, on, SHOWN, said, saidOf, sheet, taskOf, written } from "../diary.ts";
 
 const DAYS = {
   "2026-01-02": [said.words("Rain"), said.note("Bread"), said.signed("Done")],
@@ -83,6 +83,7 @@ test("a page read and drawn in parts comes whole", async (t) => {
       "docs.draw": ({ after }) => ({
         items: kept.answers["docs.draw"]({ entries: [after ? "1" : "0"] }).items,
         next: after ? null : "more",
+        print: kept.print(),
       }),
     },
   });
@@ -95,8 +96,8 @@ test("a day is corrected where it stands, and its notes stay under the box", asy
     answers: {
       ...kept.answers,
       "docs.updateEntry": ({ text }) => {
-        kept.change({ ...DAYS, "2026-01-02": [said.words(text), said.note("Bread")] });
-        return { id: SHOWN, print: kept.print() };
+        kept.change({ ...DAYS, "2026-01-02": [said.words(text ?? ""), said.note("Bread")] });
+        return written(SHOWN, kept.print());
       },
     },
   });
@@ -146,7 +147,7 @@ test("a page that moved is asked once more, and a day that changed is not writte
       "docs.updateEntry": ({ print }: { readonly print: string }) => {
         asks.push(print);
         if (print !== kept.print()) return refuses("changed")();
-        return { id: SHOWN, print };
+        return written(SHOWN, print);
       },
     },
   };
@@ -286,13 +287,14 @@ test("without ui.open, tasks and links are only read, and writing today asks to 
     answers: {
       ...kept.answers,
       "tasks.list": { items: [taskOf("a", "Cook", at)], next: null },
-      "docs.addEntry": { id: "other", print: kept.print() },
+      "docs.addEntry": written("other", kept.print()),
       "docs.draw": (args) => ({
         items: kept.answers["docs.draw"](args).items.map(({ entry, html }) => ({
           entry,
           html: html.replace("Sun", `<a data-link="${entry}">Sun</a>`),
         })),
         next: null,
+        print: kept.print(),
       }),
     },
   });
@@ -362,6 +364,7 @@ test("a day drawn the same again is left alone, and its link opens in the page a
           html: html.replace("Sun", `<a data-link="${entry}">Sun</a>`),
         })),
         next: null,
+        print: kept.print(),
       }),
     },
   });
@@ -559,7 +562,7 @@ for (const [what, text] of [
           return kept.answers["docs.listEntries"]();
         },
         "docs.deleteEntry": () => ({ answer: "done" as const, print: done() }),
-        "docs.updateEntry": () => ({ id: SHOWN, print: done() }),
+        "docs.updateEntry": () => written(SHOWN, done()),
       },
     });
     t.after(() => {
@@ -600,7 +603,7 @@ test("a day just kept closes though the month cannot be read again", async (t) =
         isKept ? refuses("failed")() : kept.answers["docs.listEntries"](),
       "docs.updateEntry": () => {
         isKept = true;
-        return { id: SHOWN, print: "1".repeat(64) };
+        return written(SHOWN, "1".repeat(64));
       },
     },
   });
@@ -634,6 +637,7 @@ test("a sound plays, and a card of a file opens, with no box in between", async 
           one.entry === "1" ? { ...one, html } : one,
         ),
         next: null,
+        print: kept.print(),
       }),
     },
   });
@@ -775,8 +779,8 @@ test("a second press on Keep or Cancel does nothing more, and what was typed is 
     answers: {
       ...kept.answers,
       "docs.updateEntry": ({ text }) => {
-        kept.change({ ...DAYS, "2026-01-01": [said.words(text)] });
-        return { id: SHOWN, print: kept.print() };
+        kept.change({ ...DAYS, "2026-01-01": [said.words(text ?? "")] });
+        return written(SHOWN, kept.print());
       },
     },
   });
@@ -862,8 +866,8 @@ test("a day kept in a page that cannot be drawn shows its new words", async (t) 
       ...kept.answers,
       "docs.draw": refuses("too-big"),
       "docs.updateEntry": ({ text }) => {
-        kept.change({ ...DAYS, "2026-01-01": [said.words(text)] });
-        return { id: SHOWN, print: kept.print() };
+        kept.change({ ...DAYS, "2026-01-01": [said.words(text ?? "")] });
+        return written(SHOWN, kept.print());
       },
     },
   });
