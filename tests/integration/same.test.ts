@@ -4,6 +4,7 @@ import { eventually, said } from "../diary.ts";
 import { diaryInTisty } from "../diary-in-tisty.ts";
 
 const CODE = "```md\n## Day 3\n> [!IDEA] not one\n\n  two  spaces\n```";
+const POEM = "<pre>\none\n\n\n  two\n\n</pre>";
 const DAYS = [
   ["2026-01-06", [said.words("Rain,   ñandú y 🚀")]],
   ["2026-01-05", [said.words("One   \n\n\n\ttwo\n\n- [ ] three"), said.note("Milk")]],
@@ -11,6 +12,7 @@ const DAYS = [
   ["2026-01-03", [said.words("Mine"), said.signed("**2026-01-03 10:00** · Helper\nTheirs")]],
   ["2026-01-02", [said.words("Same")]],
   ["2026-01-02", [said.words("Same")]],
+  ["2026-01-01", [said.words(POEM)]],
 ] as const;
 
 test("the days as they are on the page", async (t) => {
