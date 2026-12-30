@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TaskCard } from "tisty-api";
-import { lookIn, refuses, tisty } from "../../sdk/simulated.mjs";
+import { lookIn, refuses } from "../../sdk/simulated.mjs";
 import { en } from "../../src/words/en.ts";
 import { es } from "../../src/words/es.ts";
-import { type Answers, asked, cardOf, eventually, month, on, pageOf, SHOWN, said, saidOf, sheet, taskOf } from "../diary.ts";
+import { type Answers, asked, cardOf, eventually, month, on, SHOWN, said, saidOf, sheet, taskOf } from "../diary.ts";
 
 const DAYS = {
   "2026-01-02": [said.words("Rain"), said.note("Bread"), said.signed("Done")],
@@ -238,39 +238,15 @@ test("a page nobody may write in is only read", async (t) => {
   assert.equal(await days.nth(0).getByRole("button").count(), 0);
 });
 
-test("without the permission to write, the days are there to read and nothing offers to write", async (t) => {
-  const mine = await tisty(t, { without: ["docs.write"], answers: month(DAYS).answers });
-  const { frame, days, box, send, text, over } = pageOf(await mine.open("sheet.html"));
-  await days.nth(1).waitFor();
-  for (const one of [send, text]) assert.equal(await one.isHidden(), true);
-  await days.nth(1).locator(".words").click();
-  assert.equal(await box.count(), 0);
-  assert.equal(await days.nth(0).getByRole("button").count(), 0);
-  // Told of another page, or that this one is open again, it is the same.
-  await mine.ask(frame, "sheet.changed", { ...turned, writable: true });
-  await days.nth(1).locator(".words").click();
-  assert.equal(await box.count(), 0);
-  assert.equal(await over.isHidden(), true);
-  for (const method of ["docs.addEntry", "docs.updateEntry", "docs.deleteEntry"] as const)
-    assert.deepEqual(asked(mine, method), []);
-});
-
-test("without the permission to write, an empty page does not say to write", async (t) => {
-  const mine = await tisty(t, { without: ["docs.write"], answers: month({}).answers });
-  const frame = await mine.open("sheet.html");
-  await frame.locator(".empty").waitFor();
-  assert.equal(await frame.locator(".empty").textContent(), en.emptyToRead);
-});
-
-test("without the place to keep it, a day is corrected as ever and asks the store for nothing", async (t) => {
-  const { mine, frame, days, box } = await sheet(t, {
+test("without the place to keep it, whoever corrects a day is told to keep it before leaving", async (t) => {
+  const { mine, frame, days, box, why } = await sheet(t, {
     without: ["store.own"],
     answers: month(DAYS).answers,
   });
   await days.nth(1).locator(".words").click();
   await box.fill("Snow");
   await frame.waitForTimeout(900);
-  assert.equal(await frame.getByText(en.dayDraftLost).count(), 0);
+  assert.equal(await why.textContent(), en.dayDraftLost);
   assert.equal(await box.inputValue(), "Snow");
   for (const method of ["store.list", "store.get", "store.set", "store.delete"] as const)
     assert.equal(asked(mine, method).length, 0, method);

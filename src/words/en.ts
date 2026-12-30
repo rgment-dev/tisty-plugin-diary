@@ -13,7 +13,6 @@ export const en = {
   cancel: "Cancel",
   dayWords: "This day's words",
   empty: "What you write today shows up here",
-  emptyToRead: "This page has no days yet",
   unstick: "Remove this note",
   strike: "Delete this entry",
   closed: (many: number) => (many === 1 ? "1 task closed" : `${many} tasks closed`),
@@ -38,8 +37,6 @@ export const en = {
   draftReasons: {
     "too-big": draftTooLong,
     full: draftTooLong,
-    // Who took the permission back knows, and needs no reminder at each pause.
-    denied: "",
   } satisfies Reasons,
   // Where the words of Tisty would not say what to do with a day being corrected.
   dayReasons: {

@@ -381,27 +381,27 @@ for (const [why, said] of [
   });
 }
 
-test("without the place to keep it, the diary is written as ever and asks the store for nothing", async (t) => {
+test("without the place to keep it, whoever writes is told to send it before leaving, and the store is asked for nothing", async (t) => {
   const { mine, frame, text, send, trouble } = await sheet(t, { without: ["store.own"] });
   await text.fill("Rain");
-  await frame.waitForTimeout(900);
-  assert.equal(await trouble.isHidden(), true);
+  await trouble.waitFor();
+  assert.equal(await trouble.textContent(), words.draftLost);
   await send.click();
   await frame.locator("textarea:placeholder-shown").waitFor();
+  await trouble.waitFor({ state: "hidden" });
   assert.equal(asked(mine, "docs.addEntry").length, 1);
   for (const method of ["store.list", "store.get", "store.set", "store.delete"] as const)
     assert.equal(asked(mine, method).length, 0, method);
 });
 
-test("when the store is denied, the diary is written as ever and says nothing of it", async (t) => {
+test("when the store is denied, whoever writes is told to send it before leaving", async (t) => {
   const no = refuses("denied");
   const { mine, frame, text, send, trouble } = await sheet(t, {
     answers: { "store.list": no, "store.get": no, "store.set": no, "store.delete": no },
   });
   await text.fill("Rain");
-  await eventually(() => asked(mine, "store.get").length > 1, "it is tried");
-  await frame.waitForTimeout(100);
-  assert.equal(await trouble.isHidden(), true);
+  await trouble.waitFor();
+  assert.equal(await trouble.textContent(), words.draftLost);
   await send.click();
   await frame.locator("textarea:placeholder-shown").waitFor();
   assert.equal(asked(mine, "docs.addEntry").length, 1);
@@ -424,14 +424,12 @@ test("a draft that could not be forgotten is not said to be lost, since the box 
   assert.equal(await trouble.isHidden(), true);
 });
 
-test("a draft that may not be kept is not nagged about", async (t) => {
-  const { mine, frame, text, trouble } = await diary(t, place(), {
-    "store.set": refuses("denied"),
-  });
+test("a draft that may not be kept is said to be lost until it is sent", async (t) => {
+  const { text, trouble } = await diary(t, place(), { "store.set": refuses("denied") });
   await text.fill("Rain");
-  await eventually(() => asked(mine, "store.set").length > 0, "it is tried");
-  await frame.waitForTimeout(100);
-  assert.equal(await trouble.isHidden(), true);
+  await trouble.filter({ hasText: words.draftLost }).waitFor();
+  await text.fill("");
+  await trouble.waitFor({ state: "hidden" });
 });
 
 test("a draft that could not be read is never written over, and comes back once it can", async (t) => {

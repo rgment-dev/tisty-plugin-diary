@@ -23,7 +23,7 @@ test("the plugin asks for nothing it did not ask for before", () => {
   assert.deepEqual(asked.filter((one) => !known.includes(one)), []);
 });
 
-test("it needs only its sheet and its days: any other can be taken away with the rest still there", () => {
+test("it needs only its sheet, and its days to read and write: any other can be taken away with the rest still there", () => {
   const needed = permissions.filter(({ required }) => required).map(({ id }) => id);
-  assert.deepEqual(needed, ["ui.sheets-others", "docs.private"]);
+  assert.deepEqual(needed, ["ui.sheets-others", "docs.private", "docs.write"]);
 });
