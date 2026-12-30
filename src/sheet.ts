@@ -17,16 +17,11 @@ const LEAVING_MS = 1_000;
 
 let shown: SheetChangedArgs | undefined;
 let days: Days | undefined;
-let mayWrite = true;
 let opens = true;
 
 const root = document.documentElement;
 const words = () => wordsIn(root.lang);
 const isDark = () => root.dataset.theme === "dark";
-
-/** Without the permission to write, the days are there to read, as in a locked month. */
-const asAllowed = (sheet: SheetChangedArgs): SheetChangedArgs =>
-  mayWrite ? sheet : { ...sheet, writable: false };
 
 async function keep(entry: Entry): Promise<string | null> {
   try {
@@ -59,7 +54,7 @@ const draft = drafts({
 // Heard before waiting for anything, since Tisty tells each change once.
 onAsked("sheet.changed", (sheet) => {
   shown = sheet;
-  days?.turn(asAllowed(sheet));
+  days?.turn(sheet);
 });
 onAsked("look.changed", () => {
   writing.setWords(words());
@@ -78,14 +73,12 @@ window.addEventListener("focus", () => void draft.look());
 
 const met = await hello;
 shown ??= met.sheet;
-mayWrite = met.permissions.includes("docs.write");
 opens = met.permissions.includes("ui.open");
-writing.box.hidden = !mayWrite;
 writing.setWords(words());
 void draft.look();
 days = lineOfDays(met.permissions.includes("tasks.read"));
 days.wear(isDark());
-if (shown) days.turn(asAllowed(shown));
+if (shown) days.turn(shown);
 
 function lineOfDays(readsTasks: boolean): Days {
   const correcting = box({
@@ -115,7 +108,6 @@ function lineOfDays(readsTasks: boolean): Days {
           today: sheet.today,
           writable: sheet.writable,
           opens,
-          mayWrite,
           editing: editing === null ? null : { key: editing, box: correcting.place, isChanged },
         });
       },

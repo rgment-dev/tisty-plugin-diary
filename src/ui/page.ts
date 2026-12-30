@@ -5,8 +5,6 @@ import { type Around, type DayActions, dayRow } from "./day.ts";
 import { photosAhead } from "./photos.ts";
 
 export interface Shown extends Around {
-  /** Whether today may be written on. */
-  readonly mayWrite: boolean;
   readonly over: string;
   readonly big: string;
   /** The days of the page, or null while they are read. */
@@ -49,7 +47,7 @@ export function openPage(into: HTMLElement, writing: HTMLElement, actions: PageA
     say(big, now.big);
     say(trouble, now.why);
     trouble.hidden = !now.why;
-    say(empty, now.mayWrite ? now.words.empty : now.words.emptyToRead);
+    say(empty, now.words.empty);
     const all = now.months ? months(now.months, now.opens) : now.days && rows(now.days, now);
     place(line, all?.length === 0 ? [empty] : (all ?? []));
     bringPhotos();

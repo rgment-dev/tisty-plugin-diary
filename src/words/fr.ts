@@ -11,7 +11,6 @@ export const fr: Words = {
   cancel: "Annuler",
   dayWords: "Les mots de ce jour",
   empty: "Ce que tu écris aujourd'hui apparaît ici",
-  emptyToRead: "Cette page n'a pas encore de jours",
   unstick: "Retirer cette note",
   strike: "Supprimer cette entrée",
   closed: (many) => (many === 1 ? "1 tâche fermée" : `${many} tâches fermées`),
@@ -35,7 +34,6 @@ export const fr: Words = {
   draftReasons: {
     "too-big": draftTooLong,
     full: draftTooLong,
-    denied: "",
   },
   dayReasons: {
     unfit:
