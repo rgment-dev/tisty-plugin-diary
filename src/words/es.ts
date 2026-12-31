@@ -21,7 +21,7 @@ export const es: Words = {
   dayGone:
     "Este día cambió mientras tanto, aquí o en otro equipo. Copia lo que escribiste, cancela y ábrelo de nuevo para verlo como quedó.",
   notMade: (day, text) =>
-    `La corrección que dejaste el ${day} no se hizo. Tus palabras siguen aquí:\n${text}`,
+    `Tu corrección${day ? ` del ${day}` : ""} no se hizo. Tus palabras siguen aquí:\n${text}`,
   onToday: "Quedó en la página de hoy",
   unread: "No se pudo leer esta página",
   notDone: "No se pudo hacer",

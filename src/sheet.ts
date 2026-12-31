@@ -102,7 +102,7 @@ function lineOfDays(readsTasks: boolean): Days {
       write: correcting.show,
       draw({ sheet, all, editing, isBusy, isChanged, whyNotKept, ...now }) {
         correcting.draw(words(), { isBusy, isChanged, why: whyNotKept });
-        const unmade = now.unmade.map(({ day, text }) => words().notMade(stuckAt(day, root.lang), text));
+        const unmade = now.unmade.map(({ day, text }) => words().notMade(day && stuckAt(day, root.lang), text));
         show({
           ...now,
           why: [now.why, ...unmade].filter(Boolean).join("\n\n"),

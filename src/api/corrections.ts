@@ -8,13 +8,13 @@ import { store } from "./store.ts";
 const PAUSE_MS = 700;
 // Typing with no pause is kept all the same, as Tisty keeps a document.
 const MOST_MS = 2_000;
-// Busy, behind, locked and the like pass by themselves.
-const FOR_GOOD: ReadonlySet<Refusal> = new Set(["invalid", "unfit", "too-big", "full"]);
+// Busy, behind, locked, full and the like pass by themselves.
+const FOR_GOOD: ReadonlySet<Refusal> = new Set(["invalid", "unfit", "too-big"]);
 
 /** What was left over a day and Tisty will not take. */
 export interface Unmade {
   readonly doc: string;
-  readonly day: string;
+  readonly day: string | null;
   readonly text: string;
 }
 
@@ -165,10 +165,12 @@ export function correctionsIn(
     for (const other of [...unkept.values()]) if (other.draft !== one?.draft) void inTurn(other);
     await (one ? inTurn(one) : last);
   };
-  /** Told once of each day, however many times it is tried again. */
-  const turnedDown = async (entry: string, one: Unmade, why: unknown) => {
-    if (!(why instanceof Refused) || !FOR_GOOD.has(why.why)) return;
-    const at = `told ${one.doc} ${entry}`;
+  const told = new Set<string>();
+  /** Told once of each one kept, however many times it is tried again. */
+  const turnedDown = async (why: unknown, one: Unmade, kept: string) => {
+    const at = `told ${kept}`;
+    if (!(why instanceof Refused) || !FOR_GOOD.has(why.why) || told.has(at)) return;
+    told.add(at);
     if (await store.get(at).catch(() => null)) return;
     await store.set(at, { told: true }).catch(() => undefined);
     notMade(one);
@@ -179,14 +181,12 @@ export function correctionsIn(
     const tisty = {
       held,
       async hold(entry: string, was: string, text: string) {
-        const day = days.find(({ key }) => key === entry)?.entry.day ?? "";
-        const now = await hold({ entry, was, text }).catch(async (why: unknown) => {
-          await turnedDown(entry, { doc, day, text }, why);
-          throw why;
-        });
-        await date(doc, now.draft, day || null);
+        const now = await hold({ entry, was, text });
+        await date(doc, now.draft, days.find(({ key }) => key === entry)?.entry.day ?? null);
         return now;
       },
+      turnedDown: (why: unknown, { at, text }: Kept, { entry }: Day) =>
+        turnedDown(why, { doc, day: entry.day, text }, at),
     };
     const gone = await handCorrections(store, tisty, doc, days).catch((): readonly Kept[] => []);
     const called = new Map([...alone].map(([draft, at]) => [at, draft]));

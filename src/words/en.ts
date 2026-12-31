@@ -22,8 +22,8 @@ export const en = {
   putMine: "Put mine in its place",
   dayGone:
     "This day changed in the meantime, here or on another computer. Copy what you wrote, then cancel and open it again to see it as it is now.",
-  notMade: (day: string, text: string) =>
-    `The correction you left on ${day} wasn't made. Your words are still here:\n${text}`,
+  notMade: (day: string | null, text: string) =>
+    `Your correction${day ? ` of ${day}` : ""} wasn't made. Your words are still here:\n${text}`,
   onToday: "It is on today's page",
   unread: "This page could not be read",
   notDone: "It could not be done",

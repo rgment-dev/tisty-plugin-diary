@@ -65,6 +65,7 @@ export interface HeldDay {
 export interface Corrections {
   held(): Promise<readonly HeldDay[]>;
   hold(entry: string, was: string, text: string): Promise<HeldDay>;
+  turnedDown(why: unknown, one: Kept, day: Day): Promise<void>;
 }
 
 /**
@@ -87,7 +88,7 @@ export async function handCorrections(
     const isSpent = one.text === one.was || isSaid(day, one.text);
     const isThere = day !== undefined && isWhole(day) && countOf(days, day) === one.of;
     if (!isSpent && !isThere) gone.push(one);
-    else if (isSpent || (day && (await isHeld(tisty, day.entry.entry, one)))) await store.delete(key);
+    else if (isSpent || (day && (await isHeld(tisty, day, one)))) await store.delete(key);
   }
   return gone;
 }
@@ -116,11 +117,13 @@ export function asAlone(
 const countOf = (days: readonly Day[], { entry }: Day): number =>
   days.filter((one) => one.entry.day === entry.day).length;
 
-async function isHeld(tisty: Corrections, entry: string, one: Kept): Promise<boolean> {
+async function isHeld(tisty: Corrections, day: Day, one: Kept): Promise<boolean> {
+  const { entry } = day.entry;
   const has = ({ entry: of, text }: HeldDay) => of === entry && carries(text, one);
   try {
     return (await tisty.held()).some(has) || has(await tisty.hold(entry, one.was, one.text));
-  } catch {
+  } catch (why) {
+    await tisty.turnedDown(why, one, day);
     // It stays where it is, and one that Tisty does not take keeps none of the others from it.
     return false;
   }

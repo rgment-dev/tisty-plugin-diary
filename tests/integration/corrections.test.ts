@@ -465,3 +465,13 @@ test("an old correction refused for what passes by itself is not said", async (t
   assert.equal(await said.isVisible(), false);
   assert.equal(store.size, 1);
 });
+
+test("two old corrections turned down over one day are both said", async (t) => {
+  const store = new Map([
+    left("a", "2026-01-01 0", "Sun", "Snow"),
+    left("b", "2026-01-01 0", "Sun", "Hail"),
+  ]);
+  const said = await refused(t, store, "too-big");
+  await said.waitFor();
+  assert.equal(await said.textContent(), `${en.notMade("Jan 1", "Snow")}\n\n${en.notMade("Jan 1", "Hail")}`);
+});
