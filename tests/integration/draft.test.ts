@@ -371,6 +371,10 @@ test("a note made of the draft leaves the words another page put in it", async (
   const mine = place("Rain");
   const page = await diary(t, mine);
   await shows(page, "Rain");
+  // The focus has the page read again: here before the other page writes, so the press reads nothing.
+  const reads = asked(page.mine, "drafts.get").length;
+  await page.text.focus();
+  await eventually(() => asked(page.mine, "drafts.get").length > reads, "it is read again");
   const [had] = mine.drafts.answers["drafts.get"]({}).items;
   assert.ok(had);
   mine.hold("Rain\nSun", { draft: had.draft, print: had.print });
@@ -382,22 +386,28 @@ test("a note made of the draft leaves the words another page put in it", async (
 
 test("what comes back with another page's words as an entry goes is not let go with it", async (t) => {
   const mine = place("Rain");
-  let answer = () => {};
+  const held = Promise.withResolvers<void>();
+  const entry = Promise.withResolvers<ReturnType<typeof written>>();
+  let isAsked = false;
   const page = await diary(t, mine, {
-    "docs.addEntry": () =>
-      new Promise((done) => {
-        answer = () => done(written());
-      }),
+    "docs.addEntry": () => entry.promise,
+    "drafts.hold": async (asks: Parameters<(typeof mine.answers)["drafts.hold"]>[0]) => {
+      isAsked = true;
+      await held.promise;
+      return mine.answers["drafts.hold"](asks);
+    },
   });
   await shows(page, "Rain");
   await page.text.fill("Rain and");
   const [had] = mine.drafts.answers["drafts.get"]({}).items;
   assert.ok(had);
   mine.hold("Rain\nSun", { draft: had.draft, print: had.print });
-  await page.send.evaluate((button: HTMLButtonElement) => button.click());
   await turn(page.frame, "blur");
+  await eventually(() => isAsked, "it is on its way to be held");
+  await page.send.evaluate((button: HTMLButtonElement) => button.click());
+  held.resolve();
   await eventually(() => asked(page.mine, "drafts.hold").length > 0, "it is held as it goes");
-  answer();
+  entry.resolve(written());
   await eventually(async () => (await page.text.inputValue()).includes("Sun"), "it is shown");
   assert.match(mine.draft() ?? "", /Sun/);
 });
