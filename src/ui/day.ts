@@ -16,6 +16,8 @@ export interface Around {
   readonly language: string;
   readonly today: string;
   readonly writable: boolean;
+  /** Whether a press may take the person to a task, a page or a link. */
+  readonly opens: boolean;
   readonly closed: ReadonlyMap<string, readonly TaskCard[]>;
   readonly drawings: ReadonlyMap<string, Drawing>;
   /** The day being corrected, with the box to do it in. */
@@ -47,7 +49,7 @@ function closedList(openTask: (id: string) => void) {
   const list = made("ul");
   const all = made("details", { className: "closed" }, count, list);
   let shown = "";
-  return (tasks: readonly TaskCard[], words: Words) => {
+  return (tasks: readonly TaskCard[], words: Words, opens: boolean) => {
     if (tasks.length === 0) return null;
     say(count, words.closed(tasks.length));
     const now = JSON.stringify(tasks.map(({ id, title }) => [id, title]));
@@ -58,7 +60,9 @@ function closedList(openTask: (id: string) => void) {
           made(
             "li",
             {},
-            made("button", { type: "button", onclick: () => openTask(id) }, title),
+            opens
+              ? made("button", { type: "button", onclick: () => openTask(id) }, title)
+              : made("span", {}, title ?? ""),
           ),
         ),
       );
@@ -88,6 +92,8 @@ export const dayRow =
     let spoken = "";
     let mayEdit = false;
 
+    let opens = false;
+
     const dress = (words: Words, language: string) => {
       for (const [nth, part] of [...said.children].entries()) {
         const piece = day.entry.pieces[nth];
@@ -107,6 +113,7 @@ export const dayRow =
         if (paper && piece.at) paper.dataset.said = stuckAt(piece.at, language);
         (paper ?? part).append(off);
       }
+      if (!opens) return;
       for (const link of said.querySelectorAll<HTMLElement>("[data-link]")) {
         link.tabIndex = 0;
         link.role = "link";
@@ -114,7 +121,7 @@ export const dayRow =
     };
     const follow = (target: Element): boolean => {
       const link = target.closest<HTMLElement>("[data-link]");
-      if (!link || !drawing) return false;
+      if (!link || !drawing || !opens) return false;
       openLink(Number(link.dataset.link), drawing.print);
       return true;
     };
@@ -137,6 +144,7 @@ export const dayRow =
 
     return (now: Day, around: Around) => {
       const { words, language, today, writable, drawings, editing } = around;
+      opens = around.opens;
       day = now;
       const date = day.entry.day;
       say(number, date ? String(Number(date.slice(8))) : "");
@@ -170,7 +178,7 @@ export const dayRow =
       place(right, [
         isEditing && editing ? editing.box : null,
         said,
-        closed((date && around.closed.get(date)) || [], words),
+        closed((date && around.closed.get(date)) || [], words, opens),
       ]);
       return row;
     };

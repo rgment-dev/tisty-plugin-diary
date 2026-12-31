@@ -21,7 +21,8 @@ export interface PageActions extends DayActions {
 const monthRow = (open: (id: string) => void) => (first: DocCard) => {
   const one = made("button", { type: "button", className: "month" });
   one.addEventListener("click", () => open(first.id));
-  return (now: DocCard) => {
+  return (now: DocCard, opens: boolean) => {
+    one.disabled = !opens;
     say(one, now.title ?? "");
     return one;
   };
@@ -36,7 +37,7 @@ export function openPage(into: HTMLElement, writing: HTMLElement, actions: PageA
   const empty = made("p", { className: "empty" });
   const line = made("main");
   const rows = each<Day, HTMLElement, [Around]>(({ key }) => key, dayRow(actions));
-  const months = each<DocCard, HTMLElement, []>(({ id }) => id, monthRow(actions.openMonth));
+  const months = each<DocCard, HTMLElement, [boolean]>(({ id }) => id, monthRow(actions.openMonth));
   const bringPhotos = photosAhead(line);
   into.append(head, writing, trouble, line);
 
@@ -47,7 +48,7 @@ export function openPage(into: HTMLElement, writing: HTMLElement, actions: PageA
     say(trouble, now.why);
     trouble.hidden = !now.why;
     say(empty, now.words.empty);
-    const all = now.months ? months(now.months) : now.days && rows(now.days, now);
+    const all = now.months ? months(now.months, now.opens) : now.days && rows(now.days, now);
     place(line, all?.length === 0 ? [empty] : (all ?? []));
     bringPhotos();
   };

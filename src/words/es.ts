@@ -34,7 +34,6 @@ export const es: Words = {
   draftReasons: {
     "too-big": draftTooLong,
     full: draftTooLong,
-    denied: "",
   },
   dayReasons: {
     unfit:

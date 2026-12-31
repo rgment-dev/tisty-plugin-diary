@@ -37,8 +37,6 @@ export const en = {
   draftReasons: {
     "too-big": draftTooLong,
     full: draftTooLong,
-    // Who took the permission back knows, and needs no reminder at each pause.
-    denied: "",
   } satisfies Reasons,
   // Where the words of Tisty would not say what to do with a day being corrected.
   dayReasons: {

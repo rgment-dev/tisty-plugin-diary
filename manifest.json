@@ -29,14 +29,14 @@
       "id": "docs.write",
       "required": true,
       "kind": "diary",
-      "why": "Keep what you write today, and what you correct or remove."
+      "why": "Keep what you write today, and what you correct or remove. Without it, Tisty shows your diary as plain text."
     },
     {
       "id": "store.own",
-      "required": true,
+      "required": false,
       "why": "Keep on this computer what you write and have not sent yet."
     },
-    { "id": "ui.capture", "required": true, "why": "Add the Diary mode to the quick capture." },
+    { "id": "ui.capture", "required": false, "why": "Add the Diary mode to the quick capture." },
     {
       "id": "ui.open",
       "required": false,
