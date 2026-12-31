@@ -1,3 +1,4 @@
+import type { Refusal } from "tisty-api";
 import { Refused } from "../../sdk/bridge.ts";
 import type { Day } from "../core/month.ts";
 import { asAlone, type Kept, handCorrections } from "./handing.ts";
@@ -7,6 +8,15 @@ import { store } from "./store.ts";
 const PAUSE_MS = 700;
 // Typing with no pause is kept all the same, as Tisty keeps a document.
 const MOST_MS = 2_000;
+// Busy, behind, locked, full and the like pass by themselves.
+const FOR_GOOD: ReadonlySet<Refusal> = new Set(["invalid", "unfit", "too-big"]);
+
+/** What was left over a day and Tisty will not take. */
+export interface Unmade {
+  readonly doc: string;
+  readonly day: string | null;
+  readonly text: string;
+}
 
 /** A box open on a day of a page. */
 export interface Correcting {
@@ -54,7 +64,10 @@ export interface Corrections {
 const datesOf = (doc: string) => `date ${doc} `;
 
 /** What is written over the days and not kept yet, held by Tisty on this computer alone. */
-export function correctionsIn(notKept: (draft: string) => void): Corrections {
+export function correctionsIn(
+  notKept: (draft: string) => void,
+  notMade: (one: Unmade) => void,
+): Corrections {
   const unkept = new Map<string, Touched>();
   /** What Tisty calls each draft, and what this page last knew it to say. */
   const names = new Map<string, { readonly name: string; readonly doc: string; readonly text: string }>();
@@ -152,6 +165,16 @@ export function correctionsIn(notKept: (draft: string) => void): Corrections {
     for (const other of [...unkept.values()]) if (other.draft !== one?.draft) void inTurn(other);
     await (one ? inTurn(one) : last);
   };
+  const told = new Set<string>();
+  /** Told once of each one kept, however many times it is tried again. */
+  const turnedDown = async (why: unknown, one: Unmade, kept: string) => {
+    const at = `told ${kept}`;
+    if (!(why instanceof Refused) || !FOR_GOOD.has(why.why) || told.has(at)) return;
+    told.add(at);
+    if (await store.get(at).catch(() => null)) return;
+    await store.set(at, { told: true }).catch(() => undefined);
+    notMade(one);
+  };
   /** What this plugin kept by itself before Tisty held it. What of it has no day stays there, and is shown from there. */
   const handed = async (doc: string, days: readonly Day[]): Promise<readonly Left[]> => {
     const { held, hold } = overDays(doc);
@@ -162,6 +185,8 @@ export function correctionsIn(notKept: (draft: string) => void): Corrections {
         await date(doc, now.draft, days.find(({ key }) => key === entry)?.entry.day ?? null);
         return now;
       },
+      turnedDown: (why: unknown, { at, text }: Kept, { entry }: Day) =>
+        turnedDown(why, { doc, day: entry.day, text }, at),
     };
     const gone = await handCorrections(store, tisty, doc, days).catch((): readonly Kept[] => []);
     const called = new Map([...alone].map(([draft, at]) => [at, draft]));

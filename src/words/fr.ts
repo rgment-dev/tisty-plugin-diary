@@ -20,6 +20,8 @@ export const fr: Words = {
   putMine: "Mettre le mien à sa place",
   dayGone:
     "Ce jour a changé entre-temps, ici ou sur un autre ordinateur. Copie ce que tu as écrit, puis annule et rouvre-le pour le voir tel qu'il est maintenant.",
+  notMade: (day, text) =>
+    `Ta correction${day ? ` du ${day}` : ""} n'a pas été faite. Tes mots sont toujours là :\n${text}`,
   onToday: "C'est sur la page d'aujourd'hui",
   unread: "Impossible de lire cette page",
   notDone: "Impossible de le faire",

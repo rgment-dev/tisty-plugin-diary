@@ -50,6 +50,7 @@ function computer(kept: Readonly<Record<string, unknown>>) {
         drop: (draft: string) => at("drop", () => words.delete(draft)),
       },
       days: {
+        turnedDown: async () => {},
         held: () => at("held", () => [...days]),
         hold: (entry: string, _was: string, text: string) =>
           at("hold", () => {
