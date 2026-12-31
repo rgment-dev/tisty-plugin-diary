@@ -50,6 +50,9 @@ export interface Corrections {
   drop(draft: string): Promise<void>;
 }
 
+/** Where the date of the day under each draft is kept, as Tisty names no date once the day is gone. */
+const datesOf = (doc: string) => `date ${doc} `;
+
 /** What is written over the days and not kept yet, held by Tisty on this computer alone. */
 export function correctionsIn(notKept: (draft: string) => void): Corrections {
   const unkept = new Map<string, Touched>();
@@ -59,12 +62,36 @@ export function correctionsIn(notKept: (draft: string) => void): Corrections {
   const alone = new Map<string, string>();
   /** The places of those that this page wrote, and no other window writes in. */
   const own = new Set<string>();
+  /** The drafts whose date is kept already. */
+  const dated = new Set<string>();
   let waiting: Touched | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let capped: ReturnType<typeof setTimeout> | undefined;
   let last: Promise<unknown> = Promise.resolve();
   let placed = 0;
+  const place = () => {
+    placed += 1;
+    return `mine-${placed}`;
+  };
 
+  const date = async (doc: string, name: string, day: string | null) => {
+    if (!day || dated.has(name)) return;
+    dated.add(name);
+    // Without it the words are offered all the same, with no date.
+    await store.set(datesOf(doc) + name, { day }).catch(() => dated.delete(name));
+  };
+  /** The dates of the drafts whose day is gone. Those of drafts that are gone too are let go. */
+  const datesLeft = async (doc: string, lost: ReadonlySet<string>, all: ReadonlySet<string>, keys: readonly string[]) => {
+    const dates = new Map<string, string>();
+    for (const key of keys) {
+      const name = key.slice(datesOf(doc).length);
+      if (!all.has(name)) await store.delete(key).catch(() => undefined);
+      if (!lost.has(name)) continue;
+      const kept = (await store.get(key).catch(() => null)) as { readonly day?: unknown } | null;
+      if (typeof kept?.day === "string") dates.set(name, kept.day);
+    }
+    return dates;
+  };
   const keep = async (one: Touched) => {
     const { doc, key: entry, print, text, draft } = one;
     const name = names.get(draft)?.name;
@@ -76,7 +103,9 @@ export function correctionsIn(notKept: (draft: string) => void): Corrections {
           ...(name !== undefined && { draft: name }),
           ...(print !== null && { print }),
         });
-        names.set(draft, { name: held.draft, doc, text: held.text });
+        // What Tisty says of it may hold more, typed in another window: this one knows only its own.
+        names.set(draft, { name: held.draft, doc, text });
+        await date(doc, held.draft, one.day);
         return;
       } catch (why) {
         if (!(why instanceof Refused) || why.why !== "missing") throw why;
@@ -94,7 +123,9 @@ export function correctionsIn(notKept: (draft: string) => void): Corrections {
   const dropSeen = async ({ name, doc, text }: { name: string; doc: string; text: string }) => {
     const { held, drop } = overDays(doc);
     const now = (await held()).find(({ draft }) => draft === name);
-    if (now?.text === text) await drop(name);
+    if (now?.text !== text) return;
+    await drop(name);
+    await store.delete(datesOf(doc) + name).catch(() => undefined);
   };
   // One at a time, or one that ends late would bring back older words.
   const inTurn = (one: Touched): Promise<void> => {
@@ -126,7 +157,11 @@ export function correctionsIn(notKept: (draft: string) => void): Corrections {
     const { held, hold } = overDays(doc);
     const tisty = {
       held,
-      hold: (entry: string, was: string, text: string) => hold({ entry, was, text }),
+      async hold(entry: string, was: string, text: string) {
+        const now = await hold({ entry, was, text });
+        await date(doc, now.draft, days.find(({ key }) => key === entry)?.entry.day ?? null);
+        return now;
+      },
     };
     const gone = await handCorrections(store, tisty, doc, days).catch((): readonly Kept[] => []);
     const called = new Map([...alone].map(([draft, at]) => [at, draft]));
@@ -141,14 +176,23 @@ export function correctionsIn(notKept: (draft: string) => void): Corrections {
     async left(doc, days) {
       await last;
       const gone = await handed(doc, days);
+      // Read before the drafts: a date is kept after its draft, so one with no draft there is of none.
+      const keys = await store.list().catch((): readonly string[] => []);
       const items = await overDays(doc).held();
+      const dayOf = new Map(days.map(({ key, entry }) => [key, entry.day]));
+      const dates = await datesLeft(
+        doc,
+        new Set(items.filter(({ entry }) => !dayOf.has(entry)).map(({ draft }) => draft)),
+        new Set(items.map(({ draft }) => draft)),
+        keys.filter((key) => key.startsWith(datesOf(doc))),
+      );
       const mine = [...unkept.values()].filter((one) => one.doc === doc);
       const called = new Map([...names].map(([draft, { name }]) => [name, draft]));
       const held = items.map(({ draft: name, entry, print, text, isSame }): Left => {
-        const draft = called.get(name) ?? name;
+        const draft = called.get(name) ?? (names.has(name) ? place() : name);
         // What another window typed since is not what a box of this one shows.
         if (names.get(draft)?.name !== name) names.set(draft, { name, doc, text });
-        const day = days.find(({ key }) => key === entry)?.entry.day ?? null;
+        const day = dayOf.get(entry) ?? dates.get(name) ?? null;
         return { doc, key: entry, day, print, text, draft, isSame };
       });
       const isUnkept = new Set(mine.map(({ draft }) => draft));
@@ -158,10 +202,7 @@ export function correctionsIn(notKept: (draft: string) => void): Corrections {
         ...gone,
       ];
     },
-    place() {
-      placed += 1;
-      return `mine-${placed}`;
-    },
+    place,
     soon(one) {
       waiting = one;
       clearTimeout(timer);

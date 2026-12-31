@@ -90,6 +90,8 @@ export function drafts(screen: Screen): Drafts {
       handing = undefined;
     });
     await handing;
+    // What is on its way to Tisty may not be in what it gives yet.
+    await last;
     const before = writes;
     const held = await wordsHeld.held().catch(() => null);
     if (before !== writes) return last.then(look);

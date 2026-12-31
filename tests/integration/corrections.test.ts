@@ -330,7 +330,8 @@ test("what was left over the days in the store is offered, and leaves it only on
   await mine.ask(frame, "sheet.changed", turned);
   await box.waitFor();
   await eventually(() => kept.drafts.texts().join() === "Fog,Snow", "Tisty holds those with a day");
-  await eventually(() => store.size === 1, "only the one with no day stays");
+  const leftThere = () => [...store.keys()].filter((key) => key.startsWith("day "));
+  await eventually(() => leftThere().length === 1, "only the one with no day stays");
   const offered: (readonly [text: string, why: string | null])[] = [];
   for (let left = 3; left > 0; left -= 1) {
     await box.waitFor();
@@ -371,4 +372,69 @@ test("words typed over a day removed before they were held are kept in the store
   assert.equal(await again.why.textContent(), en.dayGone);
   await again.box.press("Escape");
   await eventually(() => store.size === 0, "nothing is left of it");
+});
+
+test("what a store that is denied halfway cannot give or keep is told, and nothing else stops", async (t) => {
+  const kept = month(DAYS);
+  const denied = refuses("denied");
+  const { mine, frame, days, box, why } = await sheet(t, {
+    answers: {
+      ...kept.answers,
+      "store.list": { items: [`day ${SHOWN} a`, `date ${SHOWN} d-9`], next: null },
+      "store.get": denied,
+      "store.set": denied,
+      "store.delete": denied,
+    },
+  });
+  await days.nth(1).locator(".words").click();
+  kept.change({ "2026-01-02": DAYS["2026-01-02"] });
+  await box.fill("Snow");
+  await mine.ask(frame, "ping", {});
+  await why.waitFor();
+  assert.equal(await box.inputValue(), "Snow");
+  for (const method of ["store.get", "store.set", "store.delete"] as const)
+    assert.equal(asked(mine, method)[0]?.refused, "denied", method);
+});
+
+test("what was typed over a day says which day it was, though the day is gone when it is offered", async (t) => {
+  const kept = month(DAYS);
+  const store = new Map<string, unknown>();
+  const answers = { ...kept.answers, ...storeIn(store) };
+  const first = await sheet(t, { answers });
+  await first.days.nth(1).locator(".words").click();
+  await first.box.fill("Snow");
+  await first.mine.ask(first.frame, "ping", {});
+  assert.deepEqual([...store.values()], [{ day: "2026-01-01" }]);
+
+  kept.change({ "2026-01-02": DAYS["2026-01-02"] });
+  const again = await sheet(t, { answers });
+  await again.box.waitFor();
+  assert.equal(await again.why.textContent(), en.dayGone);
+  const at = again.days.filter({ has: again.frame.locator(".box") });
+  assert.equal(await at.locator(".number").textContent(), "1");
+  await again.box.press("Escape");
+  await eventually(() => store.size === 0 && kept.drafts.has.size === 0, "nothing is left of it");
+});
+
+test("a window that typed nothing on a draft does not let go of what another one added", async (t) => {
+  const kept = month(DAYS);
+  kept.leftOver(SUNNY, "Snow");
+  const { answers, drafts } = kept;
+  const [draft] = drafts.has.keys();
+  assert.ok(draft);
+  const page = await sheet(t, {
+    answers: {
+      ...answers,
+      // As Tisty: who typed nothing over what it took is given what is held by now.
+      "drafts.hold": () => answers["drafts.get"]({}).items[0],
+    },
+  });
+  await page.box.waitFor();
+  const held = drafts.has.get(draft);
+  assert.ok(held);
+  drafts.has.set(draft, { ...held, text: "Snow and wind" });
+  await page.mine.ask(page.frame, "ping", {});
+  await page.box.press("Escape");
+  await page.frame.waitForTimeout(150);
+  assert.deepEqual(drafts.texts(), ["Snow and wind"]);
 });

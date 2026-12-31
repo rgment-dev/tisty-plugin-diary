@@ -171,6 +171,23 @@ test("what was left over a day that is gone, or that is not surely the same, sta
   assert.deepEqual(mine.days, []);
 });
 
+test("one correction that Tisty does not take keeps none of the others from it", async () => {
+  const mine = computer({
+    [at("a")]: left("2026-01-02 0", "Fog", "Snow"),
+    [at("b")]: left("2026-01-01 0", "Sun\n\nWind", "Hail"),
+    [at("c")]: left("2026-01-03 0", "Ice", "Mist"),
+  });
+  const { store, days } = mine.window(now);
+  const hold: typeof days.hold = async (entry, was, text) => {
+    if (text === "Snow") throw new Error("too-big");
+    return days.hold(entry, was, text);
+  };
+  const gone = await handCorrections(store, { ...days, hold }, DOC, DAYS);
+  assert.deepEqual(gone.map(({ text }) => text), ["Mist"]);
+  assert.deepEqual(mine.days, [{ entry: "1", text: "Hail" }]);
+  assert.deepEqual([...mine.store.keys()], [at("a"), at("c")]);
+});
+
 test("what the day says already is let go, though the day is gone", async () => {
   const mine = computer({
     [at("a")]: left("2026-01-02 0", "Rain", "Fog\n"),
@@ -201,7 +218,9 @@ for (const step of ["list", "get", "held", "hold", "delete"] as const)
     test(`a correction is neither lost nor doubled when ${step} fails ${when} it is done`, async () => {
       const mine = computer({ [at("a")]: left("2026-01-02 0", "Fog", "Snow") });
       const first = mine.window(failing(step, when));
-      await assert.rejects(handCorrections(first.store, first.days, DOC, DAYS));
+      const handed = handCorrections(first.store, first.days, DOC, DAYS);
+      if (step === "held" || step === "hold") assert.deepEqual(await handed, []);
+      else await assert.rejects(handed);
       const again = mine.window(now);
       await handCorrections(again.store, again.days, DOC, DAYS);
       assert.deepEqual(mine.days, [{ entry: "0", text: "Snow" }]);

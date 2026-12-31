@@ -107,6 +107,35 @@ function outage(mine: ReturnType<typeof place>, answer: () => unknown) {
   };
 }
 
+/** How many times what is written for today was read, and not what is over the days. */
+const looks = (mine: Parameters<typeof asked>[0]) =>
+  asked(mine, "drafts.get").filter(({ args }) => !(args as { of?: unknown }).of).length;
+
+test("words just typed stay in the box when the window is left and taken again at once", async (t) => {
+  const mine = place();
+  let isSlow = false;
+  const page = await diary(t, mine, {
+    "drafts.hold": async (asks: Parameters<(typeof mine.answers)["drafts.hold"]>[0]) => {
+      await nap(100);
+      return mine.answers["drafts.hold"](asks);
+    },
+    "drafts.get": async (asks: Parameters<(typeof mine.answers)["drafts.get"]>[0]) => {
+      const had = mine.answers["drafts.get"](asks);
+      if (isSlow) await nap(300);
+      return had;
+    },
+  });
+  await page.text.fill("Rain");
+  isSlow = true;
+  const reads = looks(page.mine);
+  await turn(page.frame, "blur");
+  await turn(page.frame, "focus");
+  await eventually(() => looks(page.mine) > reads, "it is read again");
+  await nap(400);
+  assert.equal(await page.text.inputValue(), "Rain");
+  assert.equal(mine.draft(), "Rain");
+});
+
 test("words written where the draft's reading fails are kept apart, and joined when it can be read", async (t) => {
   const mine = place("Yesterday");
   const tisty = outage(mine, refuses("failed"));
@@ -372,9 +401,9 @@ test("a note made of the draft leaves the words another page put in it", async (
   const page = await diary(t, mine);
   await shows(page, "Rain");
   // The focus has the page read again: here before the other page writes, so the press reads nothing.
-  const reads = asked(page.mine, "drafts.get").length;
+  const reads = looks(page.mine);
   await page.text.focus();
-  await eventually(() => asked(page.mine, "drafts.get").length > reads, "it is read again");
+  await eventually(() => looks(page.mine) > reads, "it is read again");
   const [had] = mine.drafts.answers["drafts.get"]({}).items;
   assert.ok(had);
   mine.hold("Rain\nSun", { draft: had.draft, print: had.print });

@@ -118,6 +118,10 @@ const countOf = (days: readonly Day[], { entry }: Day): number =>
 
 async function isHeld(tisty: Corrections, entry: string, one: Kept): Promise<boolean> {
   const has = ({ entry: of, text }: HeldDay) => of === entry && carries(text, one);
-  if ((await tisty.held()).some(has)) return true;
-  return has(await tisty.hold(entry, one.was, one.text));
+  try {
+    return (await tisty.held()).some(has) || has(await tisty.hold(entry, one.was, one.text));
+  } catch {
+    // It stays where it is, and one that Tisty does not take keeps none of the others from it.
+    return false;
+  }
 }

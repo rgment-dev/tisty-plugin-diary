@@ -91,7 +91,7 @@ export class World {
 
   /** All that is typed and not sent, wherever it waits. */
   texts(): string[] {
-    const kept = [...this.store.values()].map((one) => (one as { text: string }).text);
+    const kept = [...this.store.values()].flatMap((one) => (one as { text?: string }).text ?? []);
     return [...kept, ...[...this.drafts.values()].map(({ text }) => text)];
   }
 

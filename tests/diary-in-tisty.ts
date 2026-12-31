@@ -55,7 +55,7 @@ export async function diaryInTisty(t: TestContext, first: Days) {
     writes: () => added + asked(mine, "docs.updateEntry").length + asked(mine, "docs.deleteEntry").length,
     /** All that is typed and not sent, as Tisty has it if this page goes. */
     held: () =>
-      [...kept.drafts.texts(), ...[...store.values()].map((one) => (one as { text: string }).text)].sort(),
+      [...kept.drafts.texts(), ...[...store.values()].flatMap((one) => (one as { text?: string }).text ?? [])].sort(),
     /** Tisty lets the page go once it answers. */
     goes: () => mine.ask(page.frame, "ping", {}),
     anotherWindow: async () => pageOf(await mine.open("sheet.html")),

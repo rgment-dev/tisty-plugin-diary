@@ -327,6 +327,35 @@ test("what broke a promise once does not again", async () => {
   for (const [other, said] of ONCE_BROKEN) assert.equal(await brokenBy(stepsOf(said), other), undefined, said);
 });
 
+test("two windows that went on from one draft let go each of its own, wherever Tisty lists them", async () => {
+  const world = new World();
+  world.change(JANUARY, [{ uid: 1, day: "2026-01-02", words: "Rain" }]);
+  world.change(FEBRUARY, [{ uid: 4, day: "2026-02-02", words: "Hail" }]);
+  world.drafts.set("d-0", { id: "d-0", doc: JANUARY, entry: "e-1", text: "Snow", base: "Rain", by: 0 });
+  const [one, other] = [pageIn(world, daysOn, JANUARY), pageIn(world, daysOn, JANUARY)];
+  for (const page of [one, other]) page.turn();
+  await settled();
+  for (const [page, text] of [[one, "Snow and wind"], [other, "Snow and fog"]] as const) {
+    assert.equal(page.box(), "Snow");
+    page.type(text);
+    time.move(PAUSE_MS);
+    await settled();
+  }
+  const first = world.drafts.get("d-0");
+  assert.ok(first);
+  world.drafts.delete("d-0");
+  world.drafts.set("d-0", first);
+  for (const doc of [FEBRUARY, JANUARY]) {
+    other.turn({ doc });
+    await settled();
+  }
+  assert.deepEqual(world.texts().sort(), ["Snow and fog", "Snow and wind"]);
+  const box = other.box();
+  other.cancel();
+  await settled();
+  assert.deepEqual(world.texts(), [box === "Snow and fog" ? "Snow and wind" : "Snow and fog"]);
+});
+
 test("whatever happens in two windows, nothing typed over a day is lost nor written elsewhere", async () => {
   const random = seeded(SEED);
   const pick = () => STEPS[random(STEPS.length)] as Step;
