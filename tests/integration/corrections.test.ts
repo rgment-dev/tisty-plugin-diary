@@ -472,6 +472,6 @@ test("two old corrections turned down over one day are both said", async (t) => 
     left("b", "2026-01-01 0", "Sun", "Hail"),
   ]);
   const said = await refused(t, store, "too-big");
-  await said.waitFor();
-  assert.equal(await said.textContent(), `${en.notMade("Jan 1", "Snow")}\n\n${en.notMade("Jan 1", "Hail")}`);
+  const both = `${en.notMade("Jan 1", "Snow")}\n\n${en.notMade("Jan 1", "Hail")}`;
+  await eventually(async () => (await said.textContent()) === both, "each one is said");
 });
