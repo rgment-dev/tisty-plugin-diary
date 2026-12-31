@@ -14,8 +14,8 @@ It is one of Tisty's official plugins, and comes with it, turned on.
 - Tisty keeps your days as Markdown. The plugin reads everything you wrote in your
   diary, to show your days and let you correct them.
 - Tisty asks you before anything is removed.
-- What you have not sent yet stays as a draft on this computer. It is not synced, and
-  it is deleted if you remove the plugin.
+- What you have not sent yet stays as a draft that Tisty holds on this computer. It is
+  not synced, and it is never sent by itself.
 - A day you left half corrected is a draft too. It is offered again when you go back to
   its month. If the day changed meanwhile, you see both and choose which one stays.
 - A sound or a video plays in the day, or shows as a card that opens it, depending on

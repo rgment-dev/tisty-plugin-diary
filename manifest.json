@@ -34,7 +34,7 @@
     {
       "id": "store.own",
       "required": false,
-      "why": "Keep on this computer what you write and have not sent yet."
+      "why": "Keep on this computer what you write over a day that is no longer there, and bring what an earlier version kept and you had not sent."
     },
     { "id": "ui.capture", "required": false, "why": "Add the Diary mode to the quick capture." },
     {

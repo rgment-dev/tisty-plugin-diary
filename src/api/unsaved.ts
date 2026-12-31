@@ -1,4 +1,6 @@
-import { asDraft, type Draft, isSame, joinedTo, woven } from "../core/draft.ts";
+import { type Draft, isSame, joinedTo, woven } from "../core/draft.ts";
+import { handWords } from "./handing.ts";
+import { type Held, wordsHeld } from "./held.ts";
 import { store } from "./store.ts";
 
 const PAUSE_MS = 700;
@@ -6,9 +8,6 @@ const PAUSE_MS = 700;
 const MOST_MS = 2_000;
 // Tisty takes a page that does not answer for a hung one, so leaving never waits longer.
 const LEAVING_MS = 1_000;
-const READING_MS = 400;
-// One for the whole diary, whichever of its pages is on screen.
-const KEY = "draft";
 
 interface Screen {
   now(): Draft;
@@ -29,143 +28,101 @@ export interface Drafts {
   leave(): Promise<void>;
 }
 
+/** `mine` under what was written before it, unless its lines are there already. */
+const under = (mine: Draft, before: Draft): Draft =>
+  isSame(joinedTo(mine, before), mine) ? mine : joinedTo(before, mine);
+
 const rest = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-// What a page about to go may still wait for a reading, however many it has in turn.
-const urging = () => {
-  let urge = () => {};
-  const urged = new Promise<undefined>((done) => {
-    urge = () => void setTimeout(done, READING_MS, undefined);
-  });
-  return { urge, urged };
-};
-
-const at = async (key: string) => asDraft(await store.get(key));
-const keep = (key: string, draft: Draft) =>
-  draft ? store.set(key, draft) : store.delete(key);
-
+/** What is written for today and not sent. Tisty holds it, one for the whole diary, whichever of its pages is on screen. */
 export function drafts(screen: Screen): Drafts {
-  // Nothing is written over what was kept until it was read once.
-  let known: Draft | undefined;
+  /** What Tisty holds, as this page last took it. */
+  let known: Held | undefined;
+  let writes = 0;
   let last: Promise<void> = Promise.resolve();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let capped: ReturnType<typeof setTimeout> | undefined;
-  let leaving = urging();
-  // Where this page keeps its words while it could not read the draft, which another may have left.
-  const own = `${KEY}-${crypto.getRandomValues(new Uint32Array(2)).join("-")}`;
-  let apart: Draft = null;
-  let joined: string[] = [];
-  let joining: Promise<void> | undefined;
+  let handing: Promise<void> | undefined;
 
-  const inTime = <T>(reading: Promise<T>) => Promise.race([reading, leaving.urged]);
-  const take = (kept: Draft, base: Draft) => {
-    // An entry sent meanwhile stays in the box until it is known what became of it, and so does what was found.
-    if (screen.isSending()) {
-      if (known !== undefined && !isSame(kept, known)) known = undefined;
-      return;
-    }
+  const take = (now: Held | undefined) => {
     const mine = screen.now();
-    const next = woven(base, kept, mine);
-    known = kept;
+    const next = woven(known ?? null, now ?? null, mine);
+    known = now;
     if (!isSame(next, mine)) screen.show(next);
   };
-  const join = async () => {
-    const items = await store.list();
-    const others = items.filter((one) => one.startsWith(`${KEY}-`) && one !== own);
-    for (const key of others.filter((one) => !joined.includes(one))) {
-      const left = await at(key);
-      if (screen.isSending()) throw new Error("an entry is on its way");
-      const mine = screen.now();
-      const next = joinedTo(mine, left);
-      if (!isSame(next, mine)) screen.show(next);
-      joined.push(key);
-    }
-  };
-  const read = async () => {
-    const kept = await inTime(at(KEY));
-    if (kept === undefined) return;
-    if (known !== undefined || !apart) take(kept, known ?? null);
-    else {
-      // Read after the draft: another page saves there what it joins before it takes it from here.
-      const left = await inTime(at(own));
-      if (left === undefined) return;
-      const isJoined = !left || isSame(joinedTo(kept, apart), kept);
-      take(kept, isJoined ? apart : null);
-    }
-    if (known === undefined) return;
-    // Looked for until it ends well, and once at a time.
-    joining ??= join().catch(() => {
-      joining = undefined;
-    });
-    await inTime(joining);
+  const forget = async () => {
+    if (!known) return;
+    // Another page may have gone on with it since: only what this one took goes.
+    const now = (await wordsHeld.held()).find(({ draft }) => draft === known?.draft);
+    if (now && !isSame(now, known)) return screen.isSending() ? undefined : take(now);
+    if (now) await wordsHeld.drop(now.draft);
+    known = undefined;
   };
   const write = async () => {
-    let mine = screen.now();
-    if (known !== undefined && isSame(mine, known) && !apart && joined.length === 0) {
-      screen.tell(null);
-      return;
-    }
-    let unread: unknown;
+    const mine = screen.now();
     try {
-      // Another page may have kept its words since this one last read.
-      await read().catch((why) => {
-        unread = why;
-      });
-      mine = screen.now();
-      if (known === undefined) {
-        // Not the same words again, which another page may have joined and sent by now.
-        if (!isSame(mine, apart)) await keep(own, mine);
-        apart = mine;
-        if (unread) throw unread;
-        return;
+      if (!mine) await forget();
+      else if (!known || !isSame(mine, known)) {
+        const now = await wordsHeld.hold(mine, known);
+        // With words of another page in it, they are shown too.
+        if (isSame(now, mine)) known = now;
+        // Those of another page are not on the screen, so they are not known yet.
+        else if (screen.isSending()) known = { ...now, print: known?.print ?? now.print, ...mine };
+        else {
+          known = { ...now, ...mine };
+          take(now);
+        }
       }
-      if (apart) joined.push(own);
-      apart = null;
-      // Only what these words hold: one read late may join the box while they are kept.
-      const held = [...joined];
-      if (!isSame(mine, known)) await keep(KEY, mine);
-      known = mine;
       screen.tell(null);
-      for (const key of held) {
-        // What stays is tried again, or it would come back once sent.
-        const isGone = await keep(key, null).then(
-          () => true,
-          () => false,
-        );
-        if (isGone) joined = joined.filter((one) => one !== key);
-      }
     } catch (why) {
       screen.tell(mine && why);
     }
   };
-  const look = async () => {
-    await read().catch(() => undefined);
-    if (joined.length > 0) await write();
-  };
   // One at a time: a reading that ended after a later writing would bring back older words.
-  const inTurn = (work: () => Promise<void>) => {
-    last = last.then(work);
+  const inTurn = () => {
+    writes += 1;
+    last = last.then(write);
     return last;
+  };
+  const look = async (): Promise<void> => {
+    // What this plugin kept by itself before Tisty held it goes to Tisty first.
+    handing ??= handWords(store, wordsHeld).catch(() => {
+      handing = undefined;
+    });
+    await handing;
+    const before = writes;
+    const held = await wordsHeld.held().catch(() => null);
+    if (before !== writes) return last.then(look);
+    // An entry on its way stays in the box until it is known what became of it, and so does what was found.
+    if (!held || screen.isSending()) return;
+    const mine = held.find(({ draft }) => draft === known?.draft);
+    const others = held.filter((one) => one !== mine);
+    take(mine ?? others.shift());
+    if (others.length === 0) return;
+    const all = others.reduce<Draft>(under, screen.now());
+    if (!isSame(all, screen.now())) screen.show(all);
+    await inTurn();
+    if (!known || !isSame(all, known)) return;
+    // Another window may have typed on one since: those words are not in here.
+    const now = await wordsHeld.held().catch((): readonly Held[] => []);
+    const isIn = ({ draft, text }: Held) =>
+      others.some((one) => one.draft === draft && one.text === text);
+    for (const { draft } of now.filter(isIn)) await wordsHeld.drop(draft).catch(() => undefined);
   };
   const now = () => {
     clearTimeout(timer);
     clearTimeout(capped);
     capped = undefined;
-    return inTurn(write);
+    return inTurn();
   };
   return {
-    look: () => inTurn(look),
+    look,
     soon() {
       clearTimeout(timer);
       timer = setTimeout(() => void now(), PAUSE_MS);
       capped ??= setTimeout(() => void now(), MOST_MS);
     },
     now,
-    async leave() {
-      const mine = leaving;
-      mine.urge();
-      await Promise.race([now(), rest(LEAVING_MS)]);
-      if (leaving === mine) leaving = urging();
-    },
+    leave: () => Promise.race([now(), rest(LEAVING_MS)]),
   };
 }

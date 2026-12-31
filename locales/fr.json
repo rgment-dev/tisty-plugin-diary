@@ -15,7 +15,7 @@
     "ui.sheets-others": "Montrer le journal avec l'endroit où écrire aujourd'hui.",
     "docs.private": "Montrer tes journées et te laisser les corriger. Il lit tout ce que tu as écrit dans ton journal.",
     "docs.write": "Garder ce que tu écris aujourd'hui, et ce que tu corriges ou retires. Sans elle, Tisty affiche ton journal comme un texte ordinaire.",
-    "store.own": "Garder sur cet ordinateur ce qui est écrit et pas encore envoyé.",
+    "store.own": "Garder sur cet ordinateur ce qui est écrit sur un jour qui n'existe plus, et reprendre ce qu'une version précédente avait gardé et qui n'a pas été envoyé.",
     "ui.capture": "Ajouter le mode Journal à la saisie rapide.",
     "ui.open": "Ouvrir la page du jour après y avoir écrit, et les liens et tâches sur lesquels tu cliques.",
     "tasks.read": "Montrer les tâches terminées chaque jour.",

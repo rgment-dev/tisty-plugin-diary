@@ -76,7 +76,13 @@ function failing(at: Step, when: "before" | "after"): Turn {
 }
 
 test("the words left go to Tisty as they were, and are let go here", async () => {
-  for (const words of [RAIN, { text: "Bread", note: true }, { text: "  a\n\n\tb  \n", note: false }]) {
+  const all: Entry[] = [
+    RAIN,
+    { text: "Bread", note: true },
+    { text: "  a\n\n\tb  \n", note: false },
+    { text: "<pre>\na\n\n\nb\n</pre>", note: false },
+  ];
+  for (const words of all) {
     const mine = computer({ draft: words, other: 1 });
     const { store, words: tisty } = mine.window(now);
     await handWords(store, tisty);

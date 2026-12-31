@@ -1,4 +1,5 @@
 import type { TestContext } from "node:test";
+import { refuses } from "../sdk/simulated.mjs";
 import { asked, month, pageOf, type Said, SHOWN, said, sheet, written } from "./diary.ts";
 
 type Days = readonly (readonly [day: string, pieces: readonly Said[]])[];
@@ -19,9 +20,12 @@ export async function diaryInTisty(t: TestContext, first: Days) {
         added += 1;
         return written(SHOWN);
       },
-      "docs.updateEntry": ({ entry, text }) => {
+      "docs.updateEntry": ({ entry, print, text }) => {
+        const at = kept.entries().findIndex((one) => one.entry === entry);
+        if (at < 0) return refuses("missing")();
+        if (print !== kept.printOf(entry)) return refuses("changed")();
         days = days.map(([day, pieces], nth) => {
-          if (String(nth) !== entry) return [day, pieces] as const;
+          if (nth !== at) return [day, pieces] as const;
           return [day, [said.words(text ?? ""), ...pieces.filter(({ kind }) => kind === "note")]] as const;
         });
         kept.change(days);
@@ -50,7 +54,8 @@ export async function diaryInTisty(t: TestContext, first: Days) {
     /** How many times something was written on the diary. */
     writes: () => added + asked(mine, "docs.updateEntry").length + asked(mine, "docs.deleteEntry").length,
     /** All that is typed and not sent, as Tisty has it if this page goes. */
-    held: () => [...store.values()].map((one) => (one as { text: string }).text).sort(),
+    held: () =>
+      [...kept.drafts.texts(), ...[...store.values()].map((one) => (one as { text: string }).text)].sort(),
     /** Tisty lets the page go once it answers. */
     goes: () => mine.ask(page.frame, "ping", {}),
     anotherWindow: async () => pageOf(await mine.open("sheet.html")),

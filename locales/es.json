@@ -11,7 +11,7 @@
     "ui.sheets-others": "Mostrar tu diario con el lugar para escribir hoy.",
     "docs.private": "Mostrar tus días y dejarte corregirlos. Lee todo lo que escribiste en tu diario.",
     "docs.write": "Guardar lo que escribes hoy y lo que corriges o quitas. Sin él, Tisty muestra tu diario como texto normal.",
-    "store.own": "Guardar en este equipo lo que escribes y aún no envías.",
+    "store.own": "Guardar en este equipo lo que escribes sobre un día que ya no está, y traer lo que una versión anterior guardó y no enviaste.",
     "ui.capture": "Agregar el modo Diario a la captura rápida.",
     "ui.open": "Llevarte a la página de hoy después de escribir en ella y abrir los enlaces y las tareas que pulses.",
     "tasks.read": "Mostrar las tareas que terminaste cada día.",

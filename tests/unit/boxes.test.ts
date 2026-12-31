@@ -22,7 +22,7 @@ type Step = readonly [what: string, window: number, nth: number];
 const IN_A_WINDOW =
   "type type type erase undo pause blur cancel away keep keep choose choose keepLate keepTimeout keepDenied reload reloadSlow crash otherDoc lock same";
 const SLOW =
-  "docs.updateEntry docs.deleteEntry docs.listEntries docs.draw store.get store.list store.delete";
+  "docs.updateEntry docs.deleteEntry docs.listEntries docs.draw store.get store.list store.delete drafts.get drafts.drop";
 // Most of it in one window, or few of the steps would follow from the one before.
 const STEPS: readonly Step[] = [
   ...[0, 0, 0, 1].flatMap((window) => [
@@ -32,7 +32,7 @@ const STEPS: readonly Step[] = [
   ...[0, 1].flatMap((nth) => ["edit", "remove", "twin"].map((what): Step => [what, 0, nth])),
   ...[0, 1, 2, 0, 1, 2].map((nth): Step => ["left", 0, nth]),
   ...SLOW.split(" ").map((what): Step => [`hold ${what}`, 0, 0]),
-  ...["store.set", "store.delete"].map((what): Step => [`fail ${what}`, 0, 0]),
+  ...["drafts.hold", "drafts.drop", "store.delete"].map((what): Step => [`fail ${what}`, 0, 0]),
   ..."release release release release turn turn turn turn turn"
     .split(" ")
     .map((what): Step => [what, 0, 0]),
@@ -57,7 +57,7 @@ const ONCE_BROKEN = [
   [FEBRUARY, "left 0 1 > reload 0 0 > keepTimeout 0 0 > left 0 2 > keepLate 0 0 > turn 0 0"],
 ] as const;
 // With another window on the page, a crash, or a store that fails or is slow to forget, a copy may stay.
-const MAY_COPY = /^(?:otherDoc|crash|fail .+|hold store\.delete)$/;
+const MAY_COPY = /^(?:otherDoc|crash|fail .+|hold (?:store\.delete|drafts\.drop))$/;
 
 let daysOn: Awaited<ReturnType<typeof plugin>>;
 let time: ReturnType<typeof clock>;
@@ -147,18 +147,18 @@ async function brokenBy(steps: readonly Step[], other: string): Promise<string |
   };
   /** What only this window has goes with it when nobody warns it. */
   const lostWith = (window: Window) => {
-    const kept = [...world.store.values()].map((one) => (one as { text?: string }).text);
+    const kept = world.texts();
     for (const [text, page] of world.unkept)
       if (page === window.id && !kept.includes(text) && !windows.some((one) => one !== window && one.box() === text))
         live.delete(text);
   };
   const reload = async (window: Window, on: number, isSlow: boolean) => {
     // Lost as the page goes, it has nobody left to keep it.
-    world.fails.delete("store.set");
+    world.fails.delete("drafts.hold");
     void window.leave();
     await settled();
     world.gone.add(window.id);
-    if (isSlow) world.hold("store.list");
+    if (isSlow) world.hold("drafts.get");
     windows[on] = pageIn(world, daysOn, window.doc());
     windows[on].turn();
   };
@@ -255,7 +255,7 @@ async function brokenBy(steps: readonly Step[], other: string): Promise<string |
     for (const text of live) if (isWritten(text)) live.delete(text);
     if (windows.some((one) => one.rewritten() > 0)) broken ??= "an open box changed inside";
     if (notesIn().join() !== notes.join()) broken ??= "a note went with the words of its day";
-    const kept = [...world.store.values()].map((one) => (one as { text?: string }).text);
+    const kept = world.texts();
     const isHeld = (text: string) => windows.some(({ id }) => world.unkept.get(text) === id);
     for (const text of live)
       if (!windows.some((one) => one.box() === text) && !kept.includes(text) && !isHeld(text))
@@ -294,7 +294,7 @@ async function brokenBy(steps: readonly Step[], other: string): Promise<string |
       world.gone.add(again.id);
     }
     for (const text of live) if (!isWritten(text)) broken ??= `"${text}" was never offered again`;
-    if (world.store.size > 0) broken ??= `a draft stays: ${JSON.stringify([...world.store])}`;
+    if (world.texts().length > 0) broken ??= `a draft stays: ${JSON.stringify(world.texts())}`;
     return broken;
   } finally {
     world.release();

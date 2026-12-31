@@ -1,6 +1,8 @@
 import { asDraft, type Draft, isSame, joinedTo } from "../core/draft.ts";
 import { type Day, isSaid, isWhole } from "../core/month.ts";
-import { asLeft, carries, type Left } from "../core/left.ts";
+import { asKept, carries, type Kept } from "../core/kept.ts";
+
+export type { Kept };
 
 const WORDS = "draft";
 const DAY = "day ";
@@ -74,13 +76,14 @@ export async function handCorrections(
   tisty: Corrections,
   doc: string,
   days: readonly Day[],
-): Promise<readonly Left[]> {
-  const gone: Left[] = [];
+): Promise<readonly Kept[]> {
+  const gone: Kept[] = [];
+  const named = namedBefore(days);
   const keys = (await store.list()).filter((key) => key.startsWith(`${DAY}${doc} `));
   for (const key of keys) {
-    const one = asLeft(key, await store.get(key));
+    const one = asKept(key, await store.get(key));
     if (!one) continue;
-    const day = days.find((now) => now.key === one.key);
+    const day = named.get(one.key);
     const isSpent = one.text === one.was || isSaid(day, one.text);
     const isThere = day !== undefined && isWhole(day) && countOf(days, day) === one.of;
     if (!isSpent && !isThere) gone.push(one);
@@ -89,10 +92,31 @@ export async function handCorrections(
   return gone;
 }
 
+/** The days as this plugin named them when it kept the drafts: by their date and by which of that date they were. */
+function namedBefore(days: readonly Day[]): ReadonlyMap<string, Day> {
+  const met = new Map<string, number>();
+  return new Map(
+    days.map((one) => {
+      const day = one.entry.day ?? "";
+      const nth = met.get(day) ?? 0;
+      met.set(day, nth + 1);
+      return [`${day} ${nth}`, one];
+    }),
+  );
+}
+
+/** What is typed over a day that is gone, as this plugin keeps it: of a date with no entry, so it is never taken for another. */
+export function asAlone(
+  { doc, day, text }: { readonly doc: string; readonly day: string | null; readonly text: string },
+  at = `${DAY}${doc} ${crypto.getRandomValues(new Uint32Array(2)).join("-")}`,
+): readonly [at: string, kept: Omit<Kept, "at">] {
+  return [at, { key: `${day ?? ""} 0`, of: 0, was: "", text }];
+}
+
 const countOf = (days: readonly Day[], { entry }: Day): number =>
   days.filter((one) => one.entry.day === entry.day).length;
 
-async function isHeld(tisty: Corrections, entry: string, one: Left): Promise<boolean> {
+async function isHeld(tisty: Corrections, entry: string, one: Kept): Promise<boolean> {
   const has = ({ entry: of, text }: HeldDay) => of === entry && carries(text, one);
   if ((await tisty.held()).some(has)) return true;
   return has(await tisty.hold(entry, one.was, one.text));
