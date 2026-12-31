@@ -14,6 +14,8 @@ export interface Composer {
   isSending(): boolean;
   /** Says why the draft is not kept, or takes it back when there is nothing to say. */
   setNotKept(why: string): void;
+  /** Says that what was sent is on a page the person is not on, or takes it back. */
+  setElsewhere(on: boolean): void;
 }
 
 interface Actions {
@@ -29,19 +31,21 @@ function parts() {
   const stick = made("button", { type: "button", className: "stick" }, noteIcon());
   const send = made("button", { type: "button", className: "send" }, sendIcon());
   const trouble = made("p", { role: "alert", className: "trouble", hidden: true });
+  const where = made("p", { role: "status", className: "where", hidden: true });
   // Not a form: Tisty shows a plugin in a frame that may send none, so its button would do nothing.
-  const box = made("div", { className: "composer" }, made("div", { className: "row" }, text, stick, send), trouble);
-  return { box, text, stick, send, trouble };
+  const box = made("div", { className: "composer" }, made("div", { className: "row" }, text, stick, send), trouble, where);
+  return { box, text, stick, send, trouble, where };
 }
 
 export function composer(first: Words, { keep, typed, sent: told }: Actions): Composer {
-  const { box, text, stick, send, trouble } = parts();
+  const { box, text, stick, send, trouble, where } = parts();
   let words = first;
   let note = false;
   let keeping = false;
   let going = "";
   let whyNot = "";
   let notKept = "";
+  let isElsewhere = false;
   let before = { whole: "", flat: "" };
 
   const draw = () => {
@@ -56,6 +60,8 @@ export function composer(first: Words, { keep, typed, sent: told }: Actions): Co
     send.disabled = keeping || !text.value.trim();
     say(trouble, whyNot || notKept);
     trouble.hidden = !(whyNot || notKept);
+    say(where, isElsewhere ? words.onToday : "");
+    where.hidden = !isElsewhere;
   };
 
   const writeNote = (on: boolean) => {
@@ -77,6 +83,7 @@ export function composer(first: Words, { keep, typed, sent: told }: Actions): Co
     keeping = true;
     going = sent;
     whyNot = "";
+    isElsewhere = false;
     draw();
     const kept = keep({ text: sent.trim(), note });
     told();
@@ -96,6 +103,7 @@ export function composer(first: Words, { keep, typed, sent: told }: Actions): Co
   stick.addEventListener("click", () => writeNote(!note));
   text.addEventListener("input", () => {
     whyNot = "";
+    isElsewhere = false;
     draw();
     typed();
   });
@@ -127,6 +135,10 @@ export function composer(first: Words, { keep, typed, sent: told }: Actions): Co
     isSending: () => keeping,
     setNotKept(why) {
       notKept = why;
+      draw();
+    },
+    setElsewhere(on) {
+      isElsewhere = on;
       draw();
     },
   };

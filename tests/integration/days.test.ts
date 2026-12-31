@@ -310,10 +310,19 @@ test("without ui.open, tasks and links are only read, and writing today asks to 
   assert.equal(await days.nth(1).getByRole("button", { name: "Cook" }).count(), 0);
   await frame.locator("[data-link]").first().click();
   assert.equal(await frame.getByRole("link").count(), 0);
+  const looks = await frame.locator("[data-link]").first().evaluate((link) => {
+    const [mine, around] = [getComputedStyle(link), getComputedStyle(link.parentElement ?? link)];
+    return [mine.textDecorationLine, mine.color === around.color, mine.cursor === around.cursor];
+  });
+  assert.deepEqual(looks, ["none", true, true]);
   await text.fill("It rained");
   await send.click();
   await frame.locator("textarea:placeholder-shown").waitFor();
   await frame.waitForTimeout(100);
+  const where = frame.getByRole("status");
+  assert.equal(await where.textContent(), en.onToday);
+  await text.fill("More");
+  assert.equal(await where.isHidden(), true);
   for (const method of ["ui.open", "docs.openLink"] as const)
     assert.equal(asked(mine, method).length, 0, method);
 });

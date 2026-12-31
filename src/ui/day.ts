@@ -156,6 +156,7 @@ export const dayRow =
       row.classList.toggle("still", !writable);
       mayEdit = writable && !isEditing && isWhole(day);
       said.classList.toggle("may-edit", mayEdit);
+      said.classList.toggle("opens", opens);
       said.tabIndex = mayEdit ? 0 : -1;
       const next = drawings.get(day.key);
       const says = saysOf(day);

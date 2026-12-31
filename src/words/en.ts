@@ -22,6 +22,7 @@ export const en = {
   putMine: "Put mine in its place",
   dayGone:
     "This day changed in the meantime, here or on another computer. Copy what you wrote, then cancel and open it again to see it as it is now.",
+  onToday: "It is on today's page",
   unread: "This page could not be read",
   notDone: "It could not be done",
   lost,

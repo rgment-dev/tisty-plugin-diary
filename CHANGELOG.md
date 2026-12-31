@@ -3,6 +3,15 @@
 What changes in each version, for whoever uses it: the newest first, and a line for
 each thing they would notice.
 
+## 0.2.0
+
+- It needs Tisty 1.62 or later, which now holds what you have not sent yet and takes in what
+  an earlier version of the plugin kept.
+- You can take away the permission to keep drafts of its own, add the Diary mode, open pages
+  and links, read or hear your tasks, or show locked months, and only that part goes.
+- Where it may not open today's page, it says that what you sent is there, and links read as
+  plain words.
+
 ## 0.1.10
 
 - The first version published from a repository of its own. It does the same as the one

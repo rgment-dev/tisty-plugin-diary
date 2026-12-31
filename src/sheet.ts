@@ -26,7 +26,8 @@ const isDark = () => root.dataset.theme === "dark";
 async function keep(entry: Entry): Promise<string | null> {
   try {
     const { id } = await addToToday(entry);
-    if (id !== shown?.doc) goTo(id);
+    if (id !== shown?.doc && opens) goTo(id);
+    else writing.setElsewhere(id !== shown?.doc);
     return null;
   } catch (problem) {
     return saidOf(problem, words().reasons) ?? words().lost;
@@ -53,6 +54,7 @@ const draft = drafts({
 
 // Heard before waiting for anything, since Tisty tells each change once.
 onAsked("sheet.changed", (sheet) => {
+  if (sheet.doc !== shown?.doc) writing.setElsewhere(false);
   shown = sheet;
   days?.turn(sheet);
 });
