@@ -37,11 +37,11 @@ async function album(t: TestContext, before = "") {
         args.id !== ALBUM
           ? plain["docs.draw"](args)
           : {
+              ...full["docs.draw"](args),
               items: full["docs.draw"](args).items.map((one) => ({
                 ...one,
                 html: `<section data-entry="${one.entry}.0"><p>Trip</p>${one.entry === "0" ? before : ""}${photosFrom(one.entry === "0" ? 0 : SECOND)}</section>`,
               })),
-              next: null,
             },
     },
   });

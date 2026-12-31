@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { refuses } from "../../sdk/simulated.mjs";
 import { en } from "../../src/words/en.ts";
-import { type Answers, asked, eventually, month, SHOWN, said, sheet } from "../diary.ts";
+import { type Answers, asked, eventually, month, SHOWN, said, sheet, written } from "../diary.ts";
 
 const DAYS = {
   "2026-01-02": [said.words("Rain")],
@@ -74,8 +74,8 @@ test("a day that is kept lets go of its draft", async (t) => {
       ...kept.answers,
       ...storeIn(store),
       "docs.updateEntry": ({ text }) => {
-        kept.change({ ...DAYS, "2026-01-01": [said.words(text)] });
-        return { id: SHOWN, print: kept.print() };
+        kept.change({ ...DAYS, "2026-01-01": [said.words(text ?? "")] });
+        return written(SHOWN, kept.print());
       },
     },
   });
@@ -97,8 +97,8 @@ test("a day that changed meanwhile is shown under what was left, and the person 
         ...kept.answers,
         ...storeIn(store),
         "docs.updateEntry": ({ text }) => {
-          kept.change({ ...DAYS, "2026-01-01": [said.words(text)] });
-          return { id: SHOWN, print: kept.print() };
+          kept.change({ ...DAYS, "2026-01-01": [said.words(text ?? "")] });
+          return written(SHOWN, kept.print());
         },
       },
     });
@@ -131,7 +131,7 @@ test("a day that changes again as the person chooses is not written over, and is
       ...storeIn(new Map([left("a", SUNNY, "Sun", "Snow")])),
       "docs.updateEntry": ({ print }) => {
         if (print !== kept.print()) return refuses("changed")();
-        return { id: SHOWN, print };
+        return written(SHOWN, print);
       },
     },
   });

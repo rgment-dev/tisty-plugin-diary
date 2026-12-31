@@ -1,6 +1,6 @@
 import type { TestContext } from "node:test";
 import type { Frame } from "playwright-core";
-import type { DocCard, DocEntry, DocPiece, TaskCard } from "tisty-api";
+import type { DocEntry, DocListed, DocPiece, TaskCard } from "tisty-api";
 import { tisty } from "../sdk/simulated.mjs";
 
 // Longer than the one of the sdk, since a machine that runs other things takes its time.
@@ -15,14 +15,24 @@ export async function eventually(isSo: () => boolean | Promise<boolean>, what: s
 }
 
 export const SHOWN = "2026-01-01-sheet.md";
-export const written = (id = SHOWN) => ({ id, print: "0".repeat(64) });
+export const written = (id = SHOWN, print = "0".repeat(64)) => ({ id, print, entry: null });
 
 export const PRINT = "0".repeat(64);
 
-const piece = (kind: DocPiece["kind"], text: string, more: Partial<DocPiece> = {}) =>
-  ({ kind, text: { text, cut: false }, at: null, via: null, ...more }) as const;
-
 export type Said = Omit<DocPiece, "entry">;
+
+const piece = (kind: DocPiece["kind"], text: string, more: Partial<Said> = {}): Said => ({
+  kind,
+  text: { text, cut: false },
+  title: null,
+  at: null,
+  via: null,
+  hue: null,
+  mark: null,
+  print: null,
+  ...more,
+});
+
 type ByDate = Readonly<Record<string, readonly Said[]>>;
 type InAList = readonly (readonly [string, readonly Said[]])[];
 /** By their date, or in a list when a date has more than one. */
@@ -38,6 +48,7 @@ export const entriesOf = (days: Days): DocEntry[] =>
     heading: day,
     level: 2,
     pieces: pieces.map((one, at) => ({ ...one, entry: `${nth}.${at}` })),
+    print: null,
   }));
 
 export const said = {
@@ -46,7 +57,10 @@ export const said = {
   signed: (text: string) => piece("signed", text, { via: "Helper", at: "2026-01-01 10:00" }),
 };
 
-export const cardOf = (id: string, title: string, pageOf: string | null = SHOWN): DocCard => ({
+export const cardOf = (id: string, title: string, pageOf: string | null = SHOWN): DocListed => ({
+  above: null,
+  fields: null,
+  wordsFields: null,
   id,
   title,
   createdAt: null,
@@ -108,6 +122,7 @@ export function month(first: Days) {
       "docs.draw": ({ entries: wanted }: { readonly entries?: readonly string[] }) => ({
         items: entries.filter(({ entry }) => !wanted || wanted.includes(entry)).map(drawn),
         next: null,
+        print: print(),
       }),
     } satisfies Answers,
   };

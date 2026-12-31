@@ -30,7 +30,7 @@ export function withDay(days: readonly Day[], key: string): readonly Day[] {
   const [day = ""] = key.split(" ");
   const gone: Day = {
     key,
-    entry: { entry: "", day: day || null, heading: null, level: null, pieces: [] },
+    entry: { entry: "", day: day || null, heading: null, level: null, pieces: [], print: null },
   };
   // The newest is on top, and what has no day goes over them all.
   const under = days.findIndex(({ entry }) => !day || (entry.day !== null && entry.day < day));

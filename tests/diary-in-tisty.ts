@@ -1,5 +1,5 @@
 import type { TestContext } from "node:test";
-import { asked, month, pageOf, type Said, SHOWN, sheet, written } from "./diary.ts";
+import { asked, month, pageOf, type Said, SHOWN, said, sheet, written } from "./diary.ts";
 
 type Days = readonly (readonly [day: string, pieces: readonly Said[]])[];
 
@@ -22,11 +22,10 @@ export async function diaryInTisty(t: TestContext, first: Days) {
       "docs.updateEntry": ({ entry, text }) => {
         days = days.map(([day, pieces], nth) => {
           if (String(nth) !== entry) return [day, pieces] as const;
-          const words = { kind: "words", text: { text, cut: false }, at: null, via: null } as const;
-          return [day, [words, ...pieces.filter(({ kind }) => kind === "note")]] as const;
+          return [day, [said.words(text ?? ""), ...pieces.filter(({ kind }) => kind === "note")]] as const;
         });
         kept.change(days);
-        return { id: SHOWN, print: kept.print() };
+        return written(SHOWN, kept.print());
       },
       "store.set": ({ key, value }) => {
         store.set(key, value);

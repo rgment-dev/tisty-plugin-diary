@@ -23,7 +23,7 @@ const only = (...pieces: readonly Said[]) => {
 
 test("a day keeps its name when another comes over it, and two of one date have two", () => {
   const names = (...days: string[]) =>
-    daysOf(days.map((day, nth) => ({ entry: `${nth}`, day, heading: "", level: 2, pieces: [] }))).map(
+    daysOf(days.map((day, nth) => ({ entry: `${nth}`, day, heading: "", level: 2, pieces: [], print: null }))).map(
       ({ key }) => key,
     );
   assert.deepEqual(names("2026-01-01"), ["2026-01-01 0"]);
