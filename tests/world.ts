@@ -23,6 +23,27 @@ interface Asked {
   readonly key: string;
   readonly value: unknown;
   readonly entries?: readonly string[];
+  readonly draft?: string;
+  readonly was?: string;
+  readonly to: { readonly of: Place };
+  readonly of: Place;
+}
+
+interface Place {
+  readonly doc: string;
+  readonly entry?: string;
+}
+
+/** What Tisty holds of an entry, never put together with what another page typed over it. */
+interface Draft {
+  readonly id: string;
+  readonly doc: string;
+  readonly entry: string;
+  readonly text: string;
+  /** What the entry said as the person began. */
+  readonly base: string;
+  /** The page that wrote it last. */
+  readonly by: number;
 }
 
 interface Port {
@@ -37,13 +58,14 @@ interface Gate {
 
 class No extends Error {}
 
-const CODES: Readonly<Record<string, number>> = { changed: 3, denied: 1, timeout: 4, failed: -32603 };
+const CODES: Readonly<Record<string, number>> = { missing: 2, changed: 3, denied: 1, timeout: 4, failed: -32603 };
 const asking = new AsyncLocalStorage<{ readonly world: World; readonly page: number }>();
 
 /** A Tisty in memory, with its documents and what the plugin keeps, that can be slow and can fail. */
 export class World {
   readonly docs = new Map<string, readonly Said[]>();
   readonly store = new Map<string, unknown>();
+  readonly drafts = new Map<string, Draft>();
   readonly gone = new Set<number>();
   /** The calls that fail once. */
   readonly fails = new Set<string>();
@@ -53,6 +75,9 @@ export class World {
   written: (page: number, id: string, entry: Said, text: string) => void = () => undefined;
   outcome: Outcome = "ok";
   readonly #prints = new Map<string, number>();
+  /** What each entry said once, by its print. */
+  readonly #said = new Map<string, string>();
+  #made = 0;
   readonly #gates = new Map<string, Gate>();
 
   print(id: string): string {
@@ -62,6 +87,12 @@ export class World {
   change(id: string, next: readonly Said[]): void {
     this.docs.set(id, next);
     this.#prints.set(id, (this.#prints.get(id) ?? 0) + 1);
+  }
+
+  /** All that is typed and not sent, wherever it waits. */
+  texts(): string[] {
+    const kept = [...this.store.values()].flatMap((one) => (one as { text?: string }).text ?? []);
+    return [...kept, ...[...this.drafts.values()].map(({ text }) => text)];
   }
 
   /** Makes a call wait, or its answer when it is named with "after ". */
@@ -90,9 +121,10 @@ export class World {
   }
 
   #entries(id: string) {
-    return (this.docs.get(id) ?? []).map(({ uid, day, words, note }, nth) => ({
+    return (this.docs.get(id) ?? []).map(({ uid, day, words, note }) => ({
       uid,
-      entry: String(nth),
+      entry: `e-${uid}`,
+      print: this.#printOf(uid, words),
       day,
       heading: day,
       level: 2,
@@ -100,7 +132,7 @@ export class World {
         ...(words ? [{ kind: "words", text: words }] : []),
         ...(note ? [{ kind: "note", text: note }] : []),
       ].map(({ kind, text }, at) => ({
-        entry: `${nth}.${at}`,
+        entry: `e-${uid}.${at}`,
         kind,
         text: { text, cut: false },
         at: null,
@@ -109,12 +141,47 @@ export class World {
     }));
   }
 
+  #printOf(uid: number, words: string): string {
+    const print = `e-${uid} ${words}`;
+    this.#said.set(print, words);
+    return print;
+  }
+
+  #entry({ doc, entry }: Place): Said | undefined {
+    return this.docs.get(doc)?.find(({ uid }) => `e-${uid}` === entry);
+  }
+
+  #card({ id, doc, entry, text, base }: Draft) {
+    const now = this.#entry({ doc, entry });
+    const state = now ? (now.words === base ? "same" : "changed") : "lost";
+    return { draft: id, text, print: text, state, to: { of: { doc, entry } } };
+  }
+
+  #hold(page: number, { to: { of }, text, draft, print, was }: Asked): unknown {
+    const had = draft === undefined ? undefined : this.drafts.get(draft);
+    const place = { doc: of.doc, entry: of.entry ?? "" };
+    if (!had && !this.#entry(place)) return new No("missing");
+    const twin = [...this.drafts.values()].find(
+      (one) => one.doc === place.doc && one.entry === place.entry && one.text === text,
+    );
+    const there = had ?? (draft === undefined ? twin : undefined);
+    const isTaken = there && there.by !== page && there.text !== print;
+    // A page that typed nothing over what it took changes nothing, and one that did keeps its own apart.
+    if (there && isTaken && text === (this.#said.get(print) ?? print)) return this.#card(there);
+    const over = isTaken && there.text !== text ? undefined : there;
+    this.#made += 1;
+    const base = there?.base ?? was ?? this.#said.get(print) ?? print;
+    const next = { id: over?.id ?? `d-${this.#made}`, ...place, text, base, by: page };
+    this.drafts.set(next.id, next);
+    return this.#card(next);
+  }
+
   #write(page: number, { id, print, entry, text, keepNotes }: Asked, outcome: Outcome): unknown {
-    if (print !== this.print(id)) return new No("changed");
-    if (outcome === "denied") return new No("denied");
     const now = this.docs.get(id) ?? [];
-    const hit = now[Number(entry)];
-    if (!hit) return new No("changed");
+    const hit = this.#entry({ doc: id, entry });
+    if (!hit) return new No("missing");
+    if (print !== this.#printOf(hit.uid, hit.words)) return new No("changed");
+    if (outcome === "denied") return new No("denied");
     // As Tisty: to keep the notes there must be some, and words to take out.
     if (keepNotes && !(hit.note && hit.words)) return new No("denied");
     this.written(page, id, hit, text ?? "");
@@ -128,7 +195,7 @@ export class World {
 
   #do(page: number, method: string, args: Asked, outcome: Outcome): unknown {
     if (this.fails.delete(method)) {
-      if (method === "store.set") this.unkept.set((args.value as { text: string }).text, page);
+      if (method === "drafts.hold") this.unkept.set(args.text, page);
       return new No("failed");
     }
     switch (method) {
@@ -143,6 +210,14 @@ export class World {
       case "docs.updateEntry":
       case "docs.deleteEntry":
         return this.#write(page, args, outcome);
+      case "drafts.hold":
+        return this.#hold(page, args);
+      case "drafts.get": {
+        const items = [...this.drafts.values()].filter(({ doc }) => doc === args.of.doc);
+        return { items: items.map((one) => this.#card(one)), next: null };
+      }
+      case "drafts.drop":
+        return this.drafts.delete(args.draft ?? "") ? { answer: "done" } : new No("missing");
       case "store.set":
         this.store.set(args.key, args.value);
         return null;

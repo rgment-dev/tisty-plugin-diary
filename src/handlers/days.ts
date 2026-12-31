@@ -1,6 +1,6 @@
 import type { DocCard, SheetChangedArgs, TaskCard } from "tisty-api";
 import { Refused, saidOf } from "../../sdk/bridge.ts";
-import { type Correcting, correctionsIn, type Touched } from "../api/corrections.ts";
+import { type Correcting, correctionsIn, type Left, type Touched } from "../api/corrections.ts";
 import { closedBetween, corrected, monthsOf, openLink, removed } from "../api/month.ts";
 import { openPage } from "../api/sheet.ts";
 import { following, type Month } from "../api/shown.ts";
@@ -108,8 +108,8 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     page.whyNotKept = words().dayDraftLost;
     draw();
   });
-  // Where a draft was before the box that shows it took it: never offered from there again.
-  const offered = new Set<string>();
+  // What was let go, which a reading on its way may still bring: never offered again.
+  const letGo = new Set<string>();
   let wasDark: boolean | undefined;
   let isCounting = false;
   let countsAgain = false;
@@ -118,20 +118,17 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
   /** The month read, while it is the one the sheet is turned to. */
   const here = () => (page.month?.id === page.sheet?.doc ? page.month : null);
   const dayOf = (key: string): Day | undefined => page.month?.days.find((one) => one.key === key);
-  const countOf = ({ entry }: Day): number =>
-    page.month?.days.filter((one) => one.entry.day === entry.day).length ?? 0;
-  /** The day a box was opened on, for as long as it can be told that it is the same one. */
+  /** The day a box was opened on, while it says what it did then. */
   const target = (one: Correcting): Day | undefined => {
     if (page.month?.id !== one.doc) return undefined;
     const day = dayOf(one.key);
-    const isIt = day && isWhole(day) && wordsOf(day) === one.was && countOf(day) === one.of;
-    return isIt ? day : undefined;
+    return day && isWhole(day) && wordsOf(day) === one.was ? day : undefined;
   };
-  /** The day in the place of the one a box was opened on, when it says something else by now. */
+  /** The same day when it says something else by now. */
   const clash = (one: Correcting): Day | undefined => {
     if (page.month?.id !== one.doc || target(one)) return undefined;
     const day = dayOf(one.key);
-    return day && isWhole(day) && countOf(day) === one.of ? day : undefined;
+    return day && isWhole(day) ? day : undefined;
   };
   /** Whether nothing goes with it: it is as it was opened, or its day says it already. */
   const isSpent = (one: Correcting): boolean =>
@@ -160,7 +157,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     screen.draw({
       sheet,
       all: month?.days ?? [],
-      days: days && editing ? withDay(days, editing.key) : days,
+      days: days && editing ? withDay(days, editing) : days,
       months: isYear ? page.months : null,
       closed: page.closed,
       drawings: month?.drawings ?? new Map(),
@@ -196,15 +193,9 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     screen.write(one.text);
     draw();
   };
-  /** The same with its draft in a new place: another window may have found it where it was, and be letting it go there. */
-  const moved = (one: Touched) => {
-    const mine = { ...one, draft: corrections.place(one.doc) };
-    offered.add(one.draft);
-    return { mine, kept: corrections.move(one.draft, mine) };
-  };
   const resume = (one: Touched) => {
     page.aside = page.aside.filter(({ draft }) => draft !== one.draft);
-    begin(moved({ ...one, box: Symbol(one.key) }).mine);
+    begin({ ...one, box: Symbol(one.key) });
   };
   /** Takes the box off the screen, and what was typed in it waits in its draft. */
   const park = (one: Correcting) => {
@@ -213,14 +204,20 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     page.whyNotKept = "";
     if (!isTouched(one)) return;
     if (one.text === one.was) return void forget(one);
-    page.aside = [...page.aside, moved(one).mine];
+    page.aside = [...page.aside, one];
+    void corrections.now();
   };
-  /** Offers what waits aside, with what is found in the store as a page opens: later, it may be of a window still writing it. */
+  /** A box over what was left of a day. What that day said then is known only while it says the same. */
+  const asTouched = ({ isSame, ...one }: Left): Touched => {
+    const day = isSame ? dayOf(one.key) : undefined;
+    return { ...one, was: day ? wordsOf(day) : null, box: Symbol(one.draft) };
+  };
+  /** Offers what waits aside, with what Tisty holds as a page opens: later, it may be of a window still writing it. */
   const offer = async (isOpening: boolean) => {
     const doc = here()?.id;
     if (doc === undefined) return;
     const had = new Set(page.aside.map(({ draft }) => draft));
-    const left = await corrections.left(doc).catch(() => null);
+    const left = await corrections.left(doc, here()?.days ?? []).catch(() => null);
     if (left && here()?.id === doc) {
       const isLeft = new Set(left.map(({ draft }) => draft));
       // What another window let go is not here any more, and what was put aside while this was read is.
@@ -228,9 +225,9 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
         (one) => one.doc !== doc || !had.has(one.draft) || isLeft.has(one.draft),
       );
       const isMine = new Set(mine.map(({ draft }) => draft));
-      const isNew = ({ draft }: Touched) =>
-        !isMine.has(draft) && !offered.has(draft) && page.editing?.draft !== draft;
-      page.aside = isOpening ? [...mine, ...left.filter(isNew)] : mine;
+      const isNew = ({ draft }: Left) =>
+        !isMine.has(draft) && !letGo.has(draft) && page.editing?.draft !== draft;
+      page.aside = isOpening ? [...mine, ...left.filter(isNew).map(asTouched)] : mine;
     }
     for (const one of page.aside) {
       if (page.editing || here()?.id !== doc || !page.sheet?.writable) return;
@@ -246,7 +243,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     ) ?? null;
   const forget = ({ draft }: Touched) => {
     page.aside = page.aside.filter((one) => one.draft !== draft);
-    offered.add(draft);
+    letGo.add(draft);
     return corrections.drop(draft);
   };
   /** Closes this box and lets go of its draft, unless something else was typed in it meanwhile. */
@@ -274,7 +271,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     if (!day) return isSpent(one) ? close(one) : undefined;
     const next = correctionOf(day, one.text);
     if (next.does === "nothing") return close(one);
-    const at = { id: now.id, print: now.print, entry: next.entry };
+    const at = { id: now.id, print: day.entry.print ?? now.print, entry: next.entry };
     if (next.does === "write") await corrected(at, next.text);
     else if ((await removed(at, next.keepNotes)).answer !== "done") return;
     const mine = still(one);
@@ -387,8 +384,9 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
         box: Symbol(day.key),
         doc: now.id,
         key: day.key,
-        of: countOf(day),
+        day: day.entry.day,
         was,
+        print: day.entry.print ?? now.print,
         text: was,
         draft: null,
       });
@@ -396,7 +394,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     },
     typed(text) {
       if (!page.editing) return;
-      const draft = page.editing.draft ?? corrections.place(page.editing.doc);
+      const draft = page.editing.draft ?? corrections.place();
       const now = { ...page.editing, text, draft };
       page.editing = now;
       page.whyNotKept = "";
@@ -408,7 +406,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       const { editing } = page;
       const day = editing && clash(editing);
       if (!editing || !day || isBusy()) return;
-      page.editing = { ...editing, was: wordsOf(day) };
+      page.editing = { ...editing, was: wordsOf(day), print: day.entry.print ?? editing.print };
       keep();
     },
     cancel() {
@@ -424,12 +422,14 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       void once(
         async () => {
           const day = dayOf(key);
-          const entry = day && sameIn(day, was, nth)?.entry;
+          const piece = day && sameIn(day, was, nth);
+          const entry = piece?.entry;
           if (!page.month || !entry) {
             page.why = words().notDone;
             return;
           }
-          const { id, print } = page.month;
+          const { id } = page.month;
+          const print = piece?.print ?? page.month.print;
           if ((await removed({ id, print, entry })).answer !== "done") return;
           if (page.sheet?.doc === id) await month.look(id);
         },
@@ -442,10 +442,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     recount: () => void recount(),
     async leave() {
       const { editing } = page;
-      if (!isTouched(editing)) return corrections.now();
-      const { mine, kept } = moved(editing);
-      page.editing = mine;
-      await Promise.all([kept, corrections.now()]);
+      await (isTouched(editing) ? corrections.again(editing) : corrections.now());
     },
   };
 }

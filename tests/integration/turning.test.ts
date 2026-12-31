@@ -24,7 +24,7 @@ async function twoMonths(t: TestContext) {
   const opened = await sheet(t, {
     answers: {
       ...first,
-      "docs.list": { items: [cardOf("one", "January", YEAR)], next: null },
+      "docs.list": { apart: [], items: [cardOf("one", "January", YEAR)], next: null },
       "docs.listEntries": ({ id }) =>
         (id === NEXT ? list.of() : first["docs.listEntries"]()) as ReturnType<
           (typeof first)["docs.listEntries"]

@@ -20,6 +20,7 @@ export const es: Words = {
   putMine: "Poner lo mío en su lugar",
   dayGone:
     "Este día cambió mientras tanto, aquí o en otro equipo. Copia lo que escribiste, cancela y ábrelo de nuevo para verlo como quedó.",
+  onToday: "Quedó en la página de hoy",
   unread: "No se pudo leer esta página",
   notDone: "No se pudo hacer",
   lost,

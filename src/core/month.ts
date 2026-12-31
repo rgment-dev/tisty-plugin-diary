@@ -1,7 +1,7 @@
 import type { DocCard, DocEntry, DocPiece } from "tisty-api";
 
 export interface Day {
-  /** Names the day from one reading to the next, which the name Tisty gives its entry does not. */
+  /** The name Tisty gives its entry, which lasts. */
   readonly key: string;
   readonly entry: DocEntry;
 }
@@ -13,24 +13,18 @@ export interface Drawing {
   readonly print: string;
 }
 
-/** The entries of a month, each named by its day and by which of that day it is. */
-export function daysOf(entries: readonly DocEntry[]): Day[] {
-  const met = new Map<string, number>();
-  return entries.map((entry) => {
-    const day = entry.day ?? "";
-    const nth = met.get(day) ?? 0;
-    met.set(day, nth + 1);
-    return { key: `${day} ${nth}`, entry };
-  });
-}
+export const daysOf = (entries: readonly DocEntry[]): Day[] =>
+  entries.map((entry) => ({ key: entry.entry, entry }));
 
 /** These days with the one of that name in its place, holding nothing, when it is no longer there. */
-export function withDay(days: readonly Day[], key: string): readonly Day[] {
+export function withDay(
+  days: readonly Day[],
+  { key, day }: { readonly key: string; readonly day: string | null },
+): readonly Day[] {
   if (days.some((one) => one.key === key)) return days;
-  const [day = ""] = key.split(" ");
   const gone: Day = {
     key,
-    entry: { entry: "", day: day || null, heading: null, level: null, pieces: [] },
+    entry: { entry: "", day, heading: null, level: null, pieces: [], print: null },
   };
   // The newest is on top, and what has no day goes over them all.
   const under = days.findIndex(({ entry }) => !day || (entry.day !== null && entry.day < day));

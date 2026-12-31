@@ -21,17 +21,9 @@ const only = (...pieces: readonly Said[]) => {
   return day;
 };
 
-test("a day keeps its name when another comes over it, and two of one date have two", () => {
-  const names = (...days: string[]) =>
-    daysOf(days.map((day, nth) => ({ entry: `${nth}`, day, heading: "", level: 2, pieces: [] }))).map(
-      ({ key }) => key,
-    );
-  assert.deepEqual(names("2026-01-01"), ["2026-01-01 0"]);
-  assert.deepEqual(names("2026-01-02", "2026-01-01", "2026-01-01"), [
-    "2026-01-02 0",
-    "2026-01-01 0",
-    "2026-01-01 1",
-  ]);
+test("a day is named as Tisty names its entry", () => {
+  const entries = entriesOf({ "2026-01-02": [], "2026-01-01": [] });
+  assert.deepEqual(daysOf(entries).map(({ key }) => key), ["0", "1"]);
 });
 
 test("what is corrected of a day is all it says but its notes", () => {
@@ -87,19 +79,19 @@ test("a weekday is said short", () => {
   assert.equal(weekdayOf("2026-12-26", "en"), "sat");
 });
 
-test("a day that went holds its place by date and name, with nothing in it", () => {
+test("a day that went holds its place by date, with nothing in it", () => {
   const days = daysOf(entriesOf({ "2026-01-03": [], "2026-01-01": [] }));
-  const names = (key: string) => withDay(days, key).map((one) => one.key);
-  assert.equal(withDay(days, "2026-01-01 0"), days);
-  assert.deepEqual(names("2026-01-04 0"), ["2026-01-04 0", "2026-01-03 0", "2026-01-01 0"]);
-  assert.deepEqual(names("2026-01-02 0"), ["2026-01-03 0", "2026-01-02 0", "2026-01-01 0"]);
-  assert.deepEqual(names("2025-12-31 0"), ["2026-01-03 0", "2026-01-01 0", "2025-12-31 0"]);
-  assert.deepEqual(names(" 0"), [" 0", "2026-01-03 0", "2026-01-01 0"]);
+  const names = (key: string, day: string | null) => withDay(days, { key, day }).map((one) => one.key);
+  assert.equal(withDay(days, { key: "0", day: "2026-01-03" }), days);
+  assert.deepEqual(names("x", "2026-01-04"), ["x", "0", "1"]);
+  assert.deepEqual(names("x", "2026-01-02"), ["0", "x", "1"]);
+  assert.deepEqual(names("x", "2025-12-31"), ["0", "1", "x"]);
+  assert.deepEqual(names("x", null), ["x", "0", "1"]);
 
-  const gone = withDay(days, "2026-01-02 0")[1];
+  const gone = withDay(days, { key: "x", day: "2026-01-02" })[1];
   assert.equal(gone?.entry.day, "2026-01-02");
   assert.deepEqual(gone?.entry.pieces, []);
-  assert.equal(withDay(days, " 0")[0]?.entry.day, null);
+  assert.equal(withDay(days, { key: "x", day: null })[0]?.entry.day, null);
 });
 
 test("a piece is found by what it says, first where it was", () => {

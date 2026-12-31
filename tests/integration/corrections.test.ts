@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { refuses } from "../../sdk/simulated.mjs";
 import { en } from "../../src/words/en.ts";
-import { type Answers, asked, eventually, month, SHOWN, said, sheet } from "../diary.ts";
+import { type Answers, asked, eventually, month, SHOWN, said, sheet, written } from "../diary.ts";
 
 const DAYS = {
   "2026-01-02": [said.words("Rain")],
@@ -16,9 +16,10 @@ const turned = {
   today: "2026-01-02",
   writable: true,
 };
-const SUNNY = "2026-01-01 0";
+/** The entry of the second day. */
+const SUNNY = "1";
 
-/** A draft some window left in what the plugin keeps. */
+/** What version 0.1.x left halfway over a day, in the store. */
 const left = (name: string, key: string, was: string, text: string): [string, unknown] => [
   `day ${SHOWN} ${name}`,
   { key, of: 1, was, text },
@@ -32,17 +33,24 @@ const storeIn = (store: Map<string, unknown>) => ({
   "store.list": () => ({ items: [...store.keys()], next: null }),
   "store.delete": ({ key }: { readonly key: string }) => ({ deleted: store.delete(key) }),
 });
-const textsIn = (store: Map<string, unknown>) =>
-  [...store.values()].map((kept) => (kept as { text: string }).text).sort();
+const looked = (mine: Parameters<typeof asked>[0]) =>
+  asked(mine, "drafts.get").filter(({ args }) => (args as { of?: unknown }).of).length;
+/** A month over which some window left words, before it said what it says now. */
+function leftOver(was: string, text: string, now: string) {
+  const kept = month({ ...DAYS, "2026-01-01": [said.words(was)] });
+  kept.leftOver(SUNNY, text);
+  kept.change({ ...DAYS, "2026-01-01": [said.words(now)] });
+  return kept;
+}
 
 test("a day left halfway is found again where it was, and not once it is let go", async (t) => {
-  const store = new Map<string, unknown>();
-  const answers = { ...month(DAYS).answers, ...storeIn(store) };
+  const kept = month(DAYS);
+  const { answers, drafts } = kept;
   const first = await sheet(t, { answers });
   await first.days.nth(1).locator(".words").click();
   await first.box.fill("Snow");
   await first.mine.ask(first.frame, "ping", {});
-  assert.deepEqual(textsIn(store), ["Snow"]);
+  assert.deepEqual(drafts.texts(), ["Snow"]);
 
   const again = await sheet(t, { answers });
   await again.box.waitFor();
@@ -50,55 +58,51 @@ test("a day left halfway is found again where it was, and not once it is let go"
   assert.equal(await again.days.nth(1).locator(".box").count(), 1);
   assert.equal(asked(again.mine, "docs.updateEntry").length, 0);
   await again.box.press("Escape");
-  await eventually(() => store.size === 0, "nothing is left of it once it is let go");
+  await eventually(() => drafts.has.size === 0, "nothing is left of it once it is let go");
 
   const last = await sheet(t, { answers });
-  await eventually(() => asked(last.mine, "store.list").length > 1, "it is looked for");
+  await eventually(() => looked(last.mine) > 0, "it is looked for");
   assert.equal(await last.box.count(), 0);
 });
 
 test("what is typed over a day is kept with no warning that the page goes, and without a pause", async (t) => {
-  const store = new Map<string, unknown>();
-  const { days, box } = await sheet(t, { answers: { ...month(DAYS).answers, ...storeIn(store) } });
+  const { answers, drafts } = month(DAYS);
+  const { days, box } = await sheet(t, { answers });
   await days.nth(1).locator(".words").click();
   const until = Date.now() + 2_600;
-  while (Date.now() < until && store.size === 0) await box.press("a");
-  assert.equal(store.size, 1);
+  while (Date.now() < until && drafts.has.size === 0) await box.press("a");
+  assert.equal(drafts.has.size, 1);
 });
 
 test("a day that is kept lets go of its draft", async (t) => {
-  const store = new Map<string, unknown>();
   const kept = month(DAYS);
   const { mine, frame, days, box, keep } = await sheet(t, {
     answers: {
       ...kept.answers,
-      ...storeIn(store),
       "docs.updateEntry": ({ text }) => {
-        kept.change({ ...DAYS, "2026-01-01": [said.words(text)] });
-        return { id: SHOWN, print: kept.print() };
+        kept.change({ ...DAYS, "2026-01-01": [said.words(text ?? "")] });
+        return written(SHOWN, kept.print());
       },
     },
   });
   await days.nth(1).locator(".words").click();
   await box.fill("Snow");
   await mine.ask(frame, "ping", {});
-  assert.equal(store.size, 1);
+  assert.equal(kept.drafts.has.size, 1);
   await keep.click();
   await box.waitFor({ state: "detached" });
-  await eventually(() => store.size === 0, "nothing is left of it");
+  await eventually(() => kept.drafts.has.size === 0, "nothing is left of it");
 });
 
 test("a day that changed meanwhile is shown under what was left, and the person says which one stays", async (t) => {
   for (const takes of ["mine", "theirs"] as const) {
-    const kept = month({ ...DAYS, "2026-01-01": [said.words("Hail")] });
-    const store = new Map([left("a", SUNNY, "Sun", "Snow")]);
+    const kept = leftOver("Sun", "Snow", "Hail");
     const { mine, frame, days, box, keep, why } = await sheet(t, {
       answers: {
         ...kept.answers,
-        ...storeIn(store),
         "docs.updateEntry": ({ text }) => {
-          kept.change({ ...DAYS, "2026-01-01": [said.words(text)] });
-          return { id: SHOWN, print: kept.print() };
+          kept.change({ ...DAYS, "2026-01-01": [said.words(text ?? "")] });
+          return written(SHOWN, kept.print());
         },
       },
     });
@@ -119,19 +123,18 @@ test("a day that changed meanwhile is shown under what was left, and the person 
       "the day says what was chosen",
     );
     assert.equal(asked(mine, "docs.updateEntry").length, takes === "mine" ? 1 : 0);
-    await eventually(() => store.size === 0, "nothing is left of it");
+    await eventually(() => kept.drafts.has.size === 0, "nothing is left of it");
   }
 });
 
 test("a day that changes again as the person chooses is not written over, and is shown as it is now", async (t) => {
-  const kept = month({ ...DAYS, "2026-01-01": [said.words("Hail")] });
+  const kept = leftOver("Sun", "Snow", "Hail");
   const { mine, frame, days, box } = await sheet(t, {
     answers: {
       ...kept.answers,
-      ...storeIn(new Map([left("a", SUNNY, "Sun", "Snow")])),
       "docs.updateEntry": ({ print }) => {
-        if (print !== kept.print()) return refuses("changed")();
-        return { id: SHOWN, print };
+        if (print !== kept.printOf(SUNNY)) return refuses("changed")();
+        return written(SHOWN, print);
       },
     },
   });
@@ -145,8 +148,7 @@ test("a day that changes again as the person chooses is not written over, and is
 });
 
 test("two days left halfway keep each its own words, and a press on a day brings back its own", async (t) => {
-  const store = new Map<string, unknown>();
-  const answers = { ...month(DAYS).answers, ...storeIn(store) };
+  const { answers, drafts } = month(DAYS);
   const { mine, frame, days, box } = await sheet(t, { answers });
   await days.nth(1).locator(".words").click();
   await box.fill("Snow");
@@ -157,7 +159,7 @@ test("two days left halfway keep each its own words, and a press on a day brings
   await days.nth(1).locator(".words").click();
   assert.equal(await box.inputValue(), "Snow");
   await mine.ask(frame, "ping", {});
-  await eventually(() => textsIn(store).join() === "Fog,Snow", "both are kept");
+  await eventually(() => drafts.texts().join() === "Fog,Snow", "both are kept");
 
   const again = await sheet(t, { answers });
   await again.box.waitFor();
@@ -171,16 +173,15 @@ test("two days left halfway keep each its own words, and a press on a day brings
   assert.deepEqual(seen.sort(), ["Fog", "Snow"]);
   await again.box.press("Escape");
   await again.box.waitFor({ state: "detached" });
-  await eventually(() => store.size === 0, "nothing is left once both were let go");
+  await eventually(() => drafts.has.size === 0, "nothing is left once both were let go");
 });
 
 test("a day left halfway waits in its month while another one is on the screen", async (t) => {
-  const store = new Map<string, unknown>();
   const [january, february] = [month(DAYS), month({ "2026-02-01": [said.words("Wind")] })];
   const of = (id: string) => (id === OTHER ? february : january).answers;
   const { mine, frame, days, box } = await sheet(t, {
     answers: {
-      ...storeIn(store),
+      ...january.answers,
       "docs.listEntries": ({ id }) => of(id)["docs.listEntries"](),
       "docs.draw": (args) => of(args.id)["docs.draw"](args),
     },
@@ -190,7 +191,7 @@ test("a day left halfway waits in its month while another one is on the screen",
   await mine.ask(frame, "sheet.changed", { ...turned, doc: OTHER, title: "February" });
   await days.getByText("Wind").waitFor();
   assert.equal(await box.count(), 0);
-  await eventually(() => textsIn(store).join() === "Snow", "it is kept");
+  await eventually(() => january.drafts.texts().join() === "Snow", "it is kept");
   await mine.ask(frame, "sheet.changed", turned);
   await box.waitFor();
   assert.equal(await box.inputValue(), "Snow");
@@ -198,23 +199,23 @@ test("a day left halfway waits in its month while another one is on the screen",
 });
 
 test("a draft of a day that says it already is forgotten, and no box opens", async (t) => {
-  for (const [key, was, text] of [
-    [SUNNY, "Hail", "Sun\n"],
-    ["2026-01-03 0", "Rain", ""],
-  ] as const) {
-    const store = new Map([left("gone", key, was, text)]);
-    const { days, box } = await sheet(t, { answers: { ...month(DAYS).answers, ...storeIn(store) } });
-    await eventually(() => store.size === 0, "nothing is left of it");
+  const corrected = leftOver("Hail", "Sun\n", "Sun");
+  const emptied = month({ "2026-01-03": [said.words("Rain")], ...DAYS });
+  emptied.leftOver("0", "");
+  emptied.change(DAYS);
+  for (const kept of [corrected, emptied]) {
+    const { days, box } = await sheet(t, { answers: kept.answers });
+    await eventually(() => kept.drafts.has.size === 0, "nothing is left of it");
     assert.equal(await days.count(), 2);
     assert.equal(await box.count(), 0);
   }
 });
 
 test("a draft of a day that is no longer there is offered in its place, and says so", async (t) => {
-  const store = new Map([left("a", "2026-01-03 0", "Fog", "Snow")]);
-  const { frame, days, box, why } = await sheet(t, {
-    answers: { ...month(DAYS).answers, ...storeIn(store) },
-  });
+  const kept = month({ "2026-01-03": [said.words("Fog")], ...DAYS });
+  kept.leftOver("0", "Snow");
+  kept.change(DAYS);
+  const { frame, days, box, why } = await sheet(t, { answers: kept.answers });
   await box.waitFor();
   assert.equal(await box.inputValue(), "Snow");
   assert.equal(await why.textContent(), en.dayGone);
@@ -223,12 +224,10 @@ test("a draft of a day that is no longer there is offered in its place, and says
 });
 
 test("a draft waits while nobody may write in the page, and is offered once they may", async (t) => {
-  const store = new Map<string, unknown>();
-  const { mine, frame, box } = await sheet(t, {
-    answers: { ...month(DAYS).answers, ...storeIn(store) },
-  });
+  const kept = month(DAYS);
+  const { mine, frame, box } = await sheet(t, { answers: kept.answers });
   await mine.ask(frame, "sheet.changed", { ...turned, writable: false });
-  store.set(...left("a", SUNNY, "Sun", "Snow"));
+  kept.leftOver(SUNNY, "Snow");
   await frame.waitForTimeout(100);
   assert.equal(await box.count(), 0);
   await mine.ask(frame, "sheet.changed", turned);
@@ -238,7 +237,7 @@ test("a draft waits while nobody may write in the page, and is offered once they
 
 test("a correction that cannot be kept as a draft says so in the box without another key", async (t) => {
   const { days, box, why } = await sheet(t, {
-    answers: { ...month(DAYS).answers, "store.set": refuses("full") },
+    answers: { ...month(DAYS).answers, "drafts.hold": refuses("full") },
   });
   await days.nth(1).locator(".words").click();
   await box.fill("Snow");
@@ -250,7 +249,7 @@ test("a correction that cannot be kept as a draft says so in the box without ano
 test("without its store, or with something else in it, a day is corrected all the same", async (t) => {
   const garbled = new Map<string, unknown>([
     [`day ${SHOWN} a`, "words"],
-    [`day ${SHOWN} b`, { key: SUNNY, of: 1, was: "Sun" }],
+    [`day ${SHOWN} b`, { key: "2026-01-01 0", of: 1, was: "Sun" }],
   ]);
   for (const answers of [
     { "store.list": refuses("denied"), "store.delete": refuses("denied") },
@@ -269,13 +268,12 @@ test("without its store, or with something else in it, a day is corrected all th
 async function twoWindows(t: TestContext, answers: Answers) {
   const [one, other] = [await sheet(t, { answers }), await sheet(t, { answers })];
   for (const { mine } of [one, other])
-    await eventually(() => asked(mine, "store.list").length >= 2, "it looks for what was left");
+    await eventually(() => looked(mine) > 0, "it looks for what was left");
   return [one, other] as const;
 }
 
 test("what two windows write over a day is kept apart", async (t) => {
-  const store = new Map<string, unknown>();
-  const answers = { ...month(DAYS).answers, ...storeIn(store) };
+  const { answers, drafts } = month(DAYS);
   const [one, other] = await twoWindows(t, answers);
   for (const [{ days, box, mine, frame }, text] of [
     [one, "Snow"],
@@ -285,21 +283,158 @@ test("what two windows write over a day is kept apart", async (t) => {
     await box.fill(text);
     await mine.ask(frame, "ping", {});
   }
-  assert.deepEqual(textsIn(store), ["Hail", "Snow"]);
+  assert.deepEqual(drafts.texts(), ["Hail", "Snow"]);
   await other.box.press("Escape");
-  await eventually(() => textsIn(store).join() === "Snow", "only what it wrote is let go");
+  await eventually(() => drafts.texts().join() === "Snow", "only what it wrote is let go");
 });
 
 test("a day that closes does not bring here what another window is writing", async (t) => {
-  const store = new Map<string, unknown>();
-  const answers = { ...month(DAYS).answers, ...storeIn(store) };
+  const { answers, drafts } = month(DAYS);
   const [one, other] = await twoWindows(t, answers);
   await one.days.nth(1).locator(".words").click();
   await one.box.fill("Snow");
-  await eventually(() => textsIn(store).join() === "Snow", "it is kept");
+  await eventually(() => drafts.texts().join() === "Snow", "it is kept");
   await other.days.nth(0).locator(".words").click();
   await other.box.press("Escape");
   await other.frame.waitForTimeout(150);
   assert.equal(await other.box.count(), 0);
-  assert.deepEqual(textsIn(store), ["Snow"]);
+  assert.deepEqual(drafts.texts(), ["Snow"]);
+});
+
+/** What 0.1.x left over three days: one as it was, one that says something else by now and one that is gone. */
+const leftByThen = () =>
+  new Map([
+    left("a", "2026-01-02 0", "Rain", "Fog"),
+    left("b", "2026-01-01 0", "Hail", "Snow"),
+    left("c", "2025-12-31 0", "Ice", "Wind"),
+  ]);
+
+test("what was left over the days in the store is offered, and leaves it only once Tisty holds it", async (t) => {
+  const kept = month(DAYS);
+  const store = leftByThen();
+  let isOut = true;
+  const { mine, frame, box, why } = await sheet(t, {
+    answers: {
+      ...kept.answers,
+      ...storeIn(store),
+      "drafts.hold": (args) => (isOut ? refuses("failed")() : kept.answers["drafts.hold"](args)),
+    },
+  });
+  await eventually(() => asked(mine, "drafts.hold").length > 0, "it is handed over");
+  await mine.ask(frame, "ping", {});
+  assert.equal(store.size, 3);
+  assert.equal(kept.drafts.has.size, 0);
+
+  isOut = false;
+  await mine.ask(frame, "sheet.changed", { ...turned, writable: false });
+  await mine.ask(frame, "sheet.changed", turned);
+  await box.waitFor();
+  await eventually(() => kept.drafts.texts().join() === "Fog,Snow", "Tisty holds those with a day");
+  const leftThere = () => [...store.keys()].filter((key) => key.startsWith("day "));
+  await eventually(() => leftThere().length === 1, "only the one with no day stays");
+  const offered: (readonly [text: string, why: string | null])[] = [];
+  for (let left = 3; left > 0; left -= 1) {
+    await box.waitFor();
+    const now = await box.inputValue();
+    offered.push([now, (await why.isVisible()) ? await why.textContent() : null]);
+    await box.press("Escape");
+    await eventually(
+      async () => (await box.count()) === 0 || (await box.inputValue()) !== now,
+      "it is let go",
+    );
+  }
+  assert.deepEqual(offered.sort(), [
+    ["Fog", null],
+    ["Snow", en.dayChanged],
+    ["Wind", en.dayGone],
+  ]);
+  await eventually(() => store.size === 0 && kept.drafts.has.size === 0, "nothing is left");
+});
+
+test("words typed over a day removed before they were held are kept in the store, and offered again", async (t) => {
+  const kept = month(DAYS);
+  const store = new Map<string, unknown>();
+  const answers = { ...kept.answers, ...storeIn(store) };
+  const { mine, frame, days, box } = await sheet(t, { answers });
+  await days.nth(1).locator(".words").click();
+  kept.change({ "2026-01-02": DAYS["2026-01-02"] });
+  await box.fill("Snow");
+  await mine.ask(frame, "ping", {});
+  assert.equal(kept.drafts.has.size, 0);
+  assert.deepEqual(
+    [...store.values()].map((one) => (one as { text: string; of: number })),
+    [{ key: "2026-01-01 0", of: 0, was: "", text: "Snow" }],
+  );
+
+  const again = await sheet(t, { answers });
+  await again.box.waitFor();
+  assert.equal(await again.box.inputValue(), "Snow");
+  assert.equal(await again.why.textContent(), en.dayGone);
+  await again.box.press("Escape");
+  await eventually(() => store.size === 0, "nothing is left of it");
+});
+
+test("what a store that is denied halfway cannot give or keep is told, and nothing else stops", async (t) => {
+  const kept = month(DAYS);
+  const denied = refuses("denied");
+  const { mine, frame, days, box, why } = await sheet(t, {
+    answers: {
+      ...kept.answers,
+      "store.list": { items: [`day ${SHOWN} a`, `date ${SHOWN} d-9`], next: null },
+      "store.get": denied,
+      "store.set": denied,
+      "store.delete": denied,
+    },
+  });
+  await days.nth(1).locator(".words").click();
+  kept.change({ "2026-01-02": DAYS["2026-01-02"] });
+  await box.fill("Snow");
+  await mine.ask(frame, "ping", {});
+  await why.waitFor();
+  assert.equal(await box.inputValue(), "Snow");
+  for (const method of ["store.get", "store.set", "store.delete"] as const)
+    assert.equal(asked(mine, method)[0]?.refused, "denied", method);
+});
+
+test("what was typed over a day says which day it was, though the day is gone when it is offered", async (t) => {
+  const kept = month(DAYS);
+  const store = new Map<string, unknown>();
+  const answers = { ...kept.answers, ...storeIn(store) };
+  const first = await sheet(t, { answers });
+  await first.days.nth(1).locator(".words").click();
+  await first.box.fill("Snow");
+  await first.mine.ask(first.frame, "ping", {});
+  assert.deepEqual([...store.values()], [{ day: "2026-01-01" }]);
+
+  kept.change({ "2026-01-02": DAYS["2026-01-02"] });
+  const again = await sheet(t, { answers });
+  await again.box.waitFor();
+  assert.equal(await again.why.textContent(), en.dayGone);
+  const at = again.days.filter({ has: again.frame.locator(".box") });
+  assert.equal(await at.locator(".number").textContent(), "1");
+  await again.box.press("Escape");
+  await eventually(() => store.size === 0 && kept.drafts.has.size === 0, "nothing is left of it");
+});
+
+test("a window that typed nothing on a draft does not let go of what another one added", async (t) => {
+  const kept = month(DAYS);
+  kept.leftOver(SUNNY, "Snow");
+  const { answers, drafts } = kept;
+  const [draft] = drafts.has.keys();
+  assert.ok(draft);
+  const page = await sheet(t, {
+    answers: {
+      ...answers,
+      // As Tisty: who typed nothing over what it took is given what is held by now.
+      "drafts.hold": () => answers["drafts.get"]({}).items[0],
+    },
+  });
+  await page.box.waitFor();
+  const held = drafts.has.get(draft);
+  assert.ok(held);
+  drafts.has.set(draft, { ...held, text: "Snow and wind" });
+  await page.mine.ask(page.frame, "ping", {});
+  await page.box.press("Escape");
+  await page.frame.waitForTimeout(150);
+  assert.deepEqual(drafts.texts(), ["Snow and wind"]);
 });

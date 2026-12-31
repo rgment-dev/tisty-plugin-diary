@@ -1,7 +1,9 @@
 import type { TestContext } from "node:test";
 import type { Frame } from "playwright-core";
-import type { DocCard, DocEntry, DocPiece, TaskCard } from "tisty-api";
+import type { DocEntry, DocListed, DocPiece, TaskCard } from "tisty-api";
 import { tisty } from "../sdk/simulated.mjs";
+import { wordsOf } from "../src/core/month.ts";
+import { keeper, printOf } from "./drafts.ts";
 
 // Longer than the one of the sdk, since a machine that runs other things takes its time.
 const EVENTUALLY_MS = 30_000;
@@ -15,14 +17,24 @@ export async function eventually(isSo: () => boolean | Promise<boolean>, what: s
 }
 
 export const SHOWN = "2026-01-01-sheet.md";
-export const written = (id = SHOWN) => ({ id, print: "0".repeat(64) });
+export const written = (id = SHOWN, print = "0".repeat(64)) => ({ id, print, entry: null });
 
 export const PRINT = "0".repeat(64);
 
-const piece = (kind: DocPiece["kind"], text: string, more: Partial<DocPiece> = {}) =>
-  ({ kind, text: { text, cut: false }, at: null, via: null, ...more }) as const;
-
 export type Said = Omit<DocPiece, "entry">;
+
+const piece = (kind: DocPiece["kind"], text: string, more: Partial<Said> = {}): Said => ({
+  kind,
+  text: { text, cut: false },
+  title: null,
+  at: null,
+  via: null,
+  hue: null,
+  mark: null,
+  print: null,
+  ...more,
+});
+
 type ByDate = Readonly<Record<string, readonly Said[]>>;
 type InAList = readonly (readonly [string, readonly Said[]])[];
 /** By their date, or in a list when a date has more than one. */
@@ -38,6 +50,7 @@ export const entriesOf = (days: Days): DocEntry[] =>
     heading: day,
     level: 2,
     pieces: pieces.map((one, at) => ({ ...one, entry: `${nth}.${at}` })),
+    print: null,
   }));
 
 export const said = {
@@ -46,7 +59,10 @@ export const said = {
   signed: (text: string) => piece("signed", text, { via: "Helper", at: "2026-01-01 10:00" }),
 };
 
-export const cardOf = (id: string, title: string, pageOf: string | null = SHOWN): DocCard => ({
+export const cardOf = (id: string, title: string, pageOf: string | null = SHOWN): DocListed => ({
+  above: null,
+  fields: null,
+  wordsFields: null,
   id,
   title,
   createdAt: null,
@@ -81,14 +97,62 @@ export const taskOf = (
   tags: [],
 });
 
-/** A month as Tisty would keep it, which reads, draws, corrects and takes out. */
+const saidBy = ({ day, pieces }: DocEntry) =>
+  JSON.stringify([day, pieces.map(({ kind, at, text }) => [kind, at, text.text])]);
+
+/** A month as Tisty would keep it, which reads, draws, corrects, takes out and holds what is not sent. */
 export function month(first: Days) {
-  let entries = entriesOf(first);
+  let entries: DocEntry[] = [];
   let turn = 0;
+  let made = 0;
+  const said = new Map<string, string>();
   const print = () => String(turn).padStart(64, "0");
+  /** An entry keeps its name while it says the same or is of the same date, wherever it moves to. */
+  const named = (next: Days): DocEntry[] => {
+    const fresh = entriesOf(next);
+    const free = new Set(entries);
+    const take = (one: DocEntry | undefined) => (one && free.delete(one) ? one : undefined);
+    const kept = fresh.map((one, nth) => {
+      const there = entries[nth];
+      return there && saidBy(there) === saidBy(one) ? take(there) : undefined;
+    });
+    fresh.forEach((one, nth) => {
+      kept[nth] ??= take([...free].find((was) => saidBy(was) === saidBy(one)));
+    });
+    return fresh.map((one, nth) => {
+      const entry = (kept[nth] ?? take([...free].find((was) => was.day === one.day)))?.entry ?? String(made++);
+      const now = {
+        ...one,
+        entry,
+        print: printOf(`${entry} ${saidBy(one)}`),
+        pieces: one.pieces.map((piece, at) => ({ ...piece, entry: `${entry}.${at}` })),
+      };
+      said.set(now.print, wordsOf({ key: entry, entry: now }));
+      return now;
+    });
+  };
   const change = (next: Days) => {
-    entries = entriesOf(next);
+    entries = named(next);
     turn += 1;
+  };
+  entries = named(first);
+  const drafts = keeper({
+    entry(entry) {
+      const now = entries.find((one) => one.entry === entry);
+      return now && { words: wordsOf({ key: entry, entry: now }), print: now.print ?? "" };
+    },
+    said: (of) => said.get(of),
+  });
+  /** Leaves a draft over an entry, as a window that is gone would. */
+  const leftOver = (entry: string, text: string) => {
+    const now = entries.find((one) => one.entry === entry);
+    drafts.answers["drafts.hold"]({
+      to: { of: { doc: SHOWN, entry } },
+      text,
+      whole: true,
+      whenClosed: "keep",
+      print: now?.print ?? "",
+    });
   };
   // Tisty draws a note of a day on its own paper.
   const inside = ({ kind, text }: DocPiece) =>
@@ -102,12 +166,17 @@ export function month(first: Days) {
   return {
     change,
     print,
+    drafts,
+    leftOver,
+    printOf: (entry: string) => entries.find((one) => one.entry === entry)?.print ?? "",
     entries: () => entries,
     answers: {
+      ...drafts.answers,
       "docs.listEntries": () => ({ items: entries, next: null, print: print() }),
       "docs.draw": ({ entries: wanted }: { readonly entries?: readonly string[] }) => ({
         items: entries.filter(({ entry }) => !wanted || wanted.includes(entry)).map(drawn),
         next: null,
+        print: print(),
       }),
     } satisfies Answers,
   };
