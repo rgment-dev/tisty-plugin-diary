@@ -5,7 +5,7 @@ import { openTask } from "./api/month.ts";
 import { openPage as goTo } from "./api/sheet.ts";
 import { drafts } from "./api/unsaved.ts";
 import type { Entry } from "./core/entry.ts";
-import { titleOf } from "./core/month.ts";
+import { stuckAt, titleOf } from "./core/month.ts";
 import { type Days, daysOn } from "./handlers/days.ts";
 import { box } from "./ui/box.ts";
 import { composer } from "./ui/composer.ts";
@@ -102,8 +102,10 @@ function lineOfDays(readsTasks: boolean): Days {
       write: correcting.show,
       draw({ sheet, all, editing, isBusy, isChanged, whyNotKept, ...now }) {
         correcting.draw(words(), { isBusy, isChanged, why: whyNotKept });
+        const unmade = now.unmade.map(({ day, text }) => words().notMade(stuckAt(day, root.lang), text));
         show({
           ...now,
+          why: [now.why, ...unmade].filter(Boolean).join("\n\n"),
           ...titleOf(sheet, all, root.lang),
           words: words(),
           language: root.lang,

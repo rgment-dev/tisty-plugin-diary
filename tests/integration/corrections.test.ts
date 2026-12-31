@@ -438,3 +438,30 @@ test("a window that typed nothing on a draft does not let go of what another one
   await page.frame.waitForTimeout(150);
   assert.deepEqual(drafts.texts(), ["Snow and wind"]);
 });
+
+/** A window over an old correction that Tisty refuses, and what it says over the whole page. */
+async function refused(t: TestContext, store: Map<string, unknown>, why: "too-big" | "behind") {
+  const answers = { ...month(DAYS).answers, ...storeIn(store), "drafts.hold": refuses(why) };
+  const { mine, frame } = await sheet(t, { answers });
+  // Once before it is handed, once after, and once for what is shown.
+  await eventually(() => looked(mine) >= 2, "what was left is looked for");
+  return frame.locator("body > .trouble");
+}
+
+test("an old correction that Tisty turns down is said with its words, once, and stays kept", async (t) => {
+  const store = new Map([left("a", "2026-01-01 0", "Sun", "Snow")]);
+  const first = await refused(t, store, "too-big");
+  await first.waitFor();
+  assert.equal(await first.textContent(), en.notMade("Jan 1", "Snow"));
+
+  const again = await refused(t, store, "too-big");
+  assert.equal(await again.isVisible(), false);
+  assert.ok(store.has(`day ${SHOWN} a`));
+});
+
+test("an old correction refused for what passes by itself is not said", async (t) => {
+  const store = new Map([left("a", "2026-01-01 0", "Sun", "Snow")]);
+  const said = await refused(t, store, "behind");
+  assert.equal(await said.isVisible(), false);
+  assert.equal(store.size, 1);
+});

@@ -1,6 +1,12 @@
 import type { DocCard, SheetChangedArgs, TaskCard } from "tisty-api";
 import { Refused, saidOf } from "../../sdk/bridge.ts";
-import { type Correcting, correctionsIn, type Left, type Touched } from "../api/corrections.ts";
+import {
+  type Correcting,
+  correctionsIn,
+  type Left,
+  type Touched,
+  type Unmade,
+} from "../api/corrections.ts";
 import { closedBetween, corrected, monthsOf, openLink, removed } from "../api/month.ts";
 import { openPage } from "../api/sheet.ts";
 import { following, type Month } from "../api/shown.ts";
@@ -36,6 +42,8 @@ export interface Now {
   readonly isBusy: boolean;
   readonly why: string;
   readonly whyNotKept: string;
+  /** The old corrections of this page that Tisty will not take. */
+  readonly unmade: readonly Unmade[];
 }
 
 export interface Screen {
@@ -81,6 +89,7 @@ interface Page {
   isBusy: boolean;
   why: string;
   whyNotKept: string;
+  unmade: readonly Unmade[];
 }
 
 const TRIES = 2;
@@ -102,12 +111,19 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
     isBusy: false,
     why: "",
     whyNotKept: "",
+    unmade: [],
   };
-  const corrections = correctionsIn((draft) => {
-    if (page.editing?.draft !== draft) return;
-    page.whyNotKept = words().dayDraftLost;
-    draw();
-  });
+  const corrections = correctionsIn(
+    (draft) => {
+      if (page.editing?.draft !== draft) return;
+      page.whyNotKept = words().dayDraftLost;
+      draw();
+    },
+    (one) => {
+      page.unmade = [...page.unmade, one];
+      draw();
+    },
+  );
   // What was let go, which a reading on its way may still bring: never offered again.
   const letGo = new Set<string>();
   let wasDark: boolean | undefined;
@@ -165,6 +181,7 @@ export function daysOn({ words, ...screen }: Screen, readsTasks: boolean): Days 
       isChanged,
       isBusy: isBusy(),
       why: page.why,
+      unmade: page.unmade.filter(({ doc }) => doc === sheet.doc),
       whyNotKept:
         page.whyNotKept ||
         (isGone ? words().dayGone : "") ||
