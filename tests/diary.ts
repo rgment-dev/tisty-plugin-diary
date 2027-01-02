@@ -67,6 +67,7 @@ export const cardOf = (id: string, title: string, pageOf: string | null = SHOWN)
   title,
   createdAt: null,
   pageOf,
+  position: 0,
   archived: false,
   changedAt: null,
   flagged: false,
